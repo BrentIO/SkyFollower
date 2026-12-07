@@ -1006,6 +1006,33 @@ class TestBacklogFlag:
         assert not r._backlogged.is_set(), "flag must clear once both queues are confirmed empty"
 
 
+class TestBacklogAfterRestart:
+    def _make_receiver(self, data_dir):
+        from receiver.main import Receiver
+        cfg = {
+            "sources": [],
+            "rabbitmq": {"host": "localhost", "username": "u", "password": "p"},
+        }
+        with patch("receiver.main.DATA_DIR", data_dir):
+            return Receiver(cfg)
+
+    def test_rows_left_in_queue_db_keep_new_messages_behind_them(self):
+        data_dir = tempfile.mkdtemp()
+        self._make_receiver(data_dir)._fallback_put("OLD111", "old", 1.0)
+
+        r = self._make_receiver(data_dir)
+        r._enqueue_live("NEW222", "new", 2.0)
+
+        assert r._backlogged.is_set()
+        assert r._live_queue.empty()
+        assert r._overflow_queue.get_nowait() == ("NEW222", "new", 2.0)
+
+    def test_empty_queue_db_starts_live(self):
+        r = self._make_receiver(tempfile.mkdtemp())
+
+        assert not r._backlogged.is_set()
+
+
 class TestOverflowWriter:
     """The overflow-writer thread is the sole consumer of _overflow_queue:
     it batches overflow messages into the durable SQLite fallback with one
