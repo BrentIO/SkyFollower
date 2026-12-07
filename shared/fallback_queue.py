@@ -24,6 +24,7 @@ table.
 
 from __future__ import annotations
 
+import collections
 import json
 import logging
 import os
@@ -44,6 +45,33 @@ DEFAULT_DEAD_LETTER_MAX_BYTES = 100 * 1024 * 1024
 DRAIN_EMPTY = "empty"        # nothing queued
 DRAIN_PROGRESSED = "progressed"  # one row published (or dead-lettered) and removed
 DRAIN_STOP = "stop"         # oldest row failed or is in its retry cooldown
+
+
+class _FifoLock:
+    """Lock granted in arrival order. threading.Lock lets a thread that
+    releases and re-acquires in a loop starve the others."""
+
+    def __init__(self) -> None:
+        self._mutex = threading.Lock()
+        self._waiters: collections.deque[threading.Lock] = collections.deque()
+        self._held = False
+
+    def __enter__(self) -> None:
+        with self._mutex:
+            if not self._held:
+                self._held = True
+                return
+            gate = threading.Lock()
+            gate.acquire()
+            self._waiters.append(gate)
+        gate.acquire()
+
+    def __exit__(self, *exc_info) -> None:
+        with self._mutex:
+            if self._waiters:
+                self._waiters.popleft().release()
+            else:
+                self._held = False
 
 
 class FallbackQueue:
@@ -92,7 +120,7 @@ class FallbackQueue:
             self._conn.execute(f"ALTER TABLE {self._table} ADD COLUMN last_attempted_at REAL")
         self._conn.commit()
 
-        self._lock = threading.Lock()
+        self._lock = _FifoLock()
         # Single-flight guard: `_lock` only covers each individual
         # SELECT/DELETE/UPDATE, so two overlapping drain() calls could each
         # select the same oldest row before either removes it. This lock
@@ -310,9 +338,28 @@ class FallbackQueue:
         threading.Thread(target=_run, daemon=True, name="fallback-drain").start()
 
     def depth(self) -> int:
+        # Rows are only removed oldest-first, so ids are contiguous and this
+        # avoids a COUNT(*) scan that takes many seconds on a large queue.
         with self._lock:
-            cur = self._conn.execute(f"SELECT COUNT(*) FROM {self._table}")
-            return cur.fetchone()[0]
+            cur = self._conn.execute(
+                f"SELECT (SELECT MAX(id) FROM {self._table}) "
+                f"- (SELECT MIN(id) FROM {self._table}) + 1"
+            )
+            return cur.fetchone()[0] or 0
+
+    def compact_if_bloated(self, min_free_bytes: int, max_live_bytes: int) -> bool:
+        """VACUUM when much of the file is free space and little data would
+        need copying. Blocks other queue calls while it runs."""
+        with self._lock:
+            page_size, pages, free = (
+                self._conn.execute(f"PRAGMA {name}").fetchone()[0]
+                for name in ("page_size", "page_count", "freelist_count")
+            )
+            if free * page_size < min_free_bytes or (pages - free) * page_size > max_live_bytes:
+                return False
+            self._conn.execute("VACUUM")
+            self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        return True
 
     def dead_letter_depth(self) -> int:
         """Live count of files in the dead-letter directory rather than a

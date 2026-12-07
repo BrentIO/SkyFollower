@@ -2,14 +2,18 @@ import json
 import os
 import sqlite3
 import tempfile
+import threading
 import time
 from unittest.mock import patch
+
+import pytest
 
 from shared.fallback_queue import (
     DRAIN_EMPTY,
     DRAIN_PROGRESSED,
     DRAIN_STOP,
     FallbackQueue,
+    _FifoLock,
 )
 from shared.timing import FALLBACK_RETRY_BACKOFF_SECONDS
 
@@ -815,3 +819,56 @@ class TestIndependentDrainLocksPerTable:
                 assert calls == ["b"]
             finally:
                 q1._drain_lock.release()
+
+
+class TestDepthAndCompaction:
+    def test_depth_tracks_a_partial_drain(self, tmp_path):
+        q = FallbackQueue(str(tmp_path / "q.db"))
+        q.put_many([str(i) for i in range(10)])
+        q.drain_batch(lambda _p: None, 4)
+        q.put("x")
+        assert q.depth() == 7
+
+    def test_compacts_a_mostly_free_file_and_keeps_rows_in_order(self, tmp_path):
+        path = tmp_path / "q.db"
+        q = FallbackQueue(str(path))
+        q.put_many([f"{i:05d}" + "x" * 500 for i in range(5000)])
+        q.drain_batch(lambda _p: None, 4900)
+        size_before = path.stat().st_size
+
+        assert q.compact_if_bloated(1024 * 1024, 1024 * 1024)
+
+        assert path.stat().st_size < size_before / 4
+        seen = []
+        q.drain(seen.append)
+        assert [s[:5] for s in seen] == [f"{i:05d}" for i in range(4900, 5000)]
+
+    @pytest.mark.parametrize("min_free, max_live", [
+        (1024 ** 3, 1024 ** 3),  # too little free space
+        (0, 0),                  # too much data to copy
+    ])
+    def test_skips_compaction_outside_the_limits(self, tmp_path, min_free, max_live):
+        q = FallbackQueue(str(tmp_path / "q.db"))
+        q.put("a")
+        assert not q.compact_if_bloated(min_free, max_live)
+
+
+class TestFifoLock:
+    def test_a_waiter_goes_before_the_releasing_thread_reacquires(self):
+        lock = _FifoLock()
+        order = []
+
+        def _wait():
+            with lock:
+                order.append("waiter")
+
+        with lock:
+            waiter = threading.Thread(target=_wait)
+            waiter.start()
+            while not lock._waiters:
+                time.sleep(0.001)
+        with lock:
+            order.append("releaser")
+        waiter.join(timeout=5)
+
+        assert order == ["waiter", "releaser"]

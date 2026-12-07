@@ -2661,3 +2661,26 @@ class TestHaDiscoveryStartedAt:
         payload = payloads[topic]
         assert payload["object_id"] == f"SkyFollower_receiver_{r._id}_started_at"
         assert payload["unique_id"] == f"SkyFollower_receiver_{r._id}_started_at"
+
+
+class TestFallbackMaintenance:
+    def _make_receiver(self):
+        from receiver.main import Receiver
+        cfg = {
+            "sources": [],
+            "rabbitmq": {"host": "localhost", "username": "u", "password": "p"},
+        }
+        with patch("receiver.main.DATA_DIR", tempfile.mkdtemp()):
+            return Receiver(cfg)
+
+    @pytest.mark.parametrize("connected, warns", [(True, True), (False, False)])
+    def test_warns_only_when_backlog_grows_while_connected(self, caplog, connected, warns):
+        r = self._make_receiver()
+        r._rmq_connected = connected
+        r._fallback.put_many(["a", "b", "c"])
+
+        with patch("receiver.main._BACKLOG_WARNING_MIN_ROWS", 1), \
+             caplog.at_level(logging.WARNING, logger="receiver"):
+            r._maintain_fallback()
+
+        assert ("Backlog is growing" in caplog.text) is warns

@@ -102,11 +102,17 @@ _LIVE_PUBLISH_BATCH_MAX = 2_000
 # busy-spinning.
 _RMQ_IDLE_POLL_SECONDS = 1.0
 
-# Backlog rows drained per pass once the live queue is empty. Batching the
-# delete+commit lifts catch-up throughput above one-commit-per-row. Kept
-# well below _LIVE_PUBLISH_BATCH_MAX so a live message is delayed by at
-# most this many publishes during catch-up, not more.
-_FALLBACK_DRAIN_BATCH_MAX = 100
+# Backlog rows drained per pass once the live queue is empty. Large enough
+# that draining outpaces incoming messages when each commit is slow.
+_FALLBACK_DRAIN_BATCH_MAX = 2_000
+
+# SQLite never shrinks queue.db by itself, and writing into scattered free
+# pages is very slow on SD cards. The live cap bounds how long VACUUM takes.
+_COMPACT_MIN_FREE_BYTES = 512 * 1024 * 1024
+_COMPACT_MAX_LIVE_BYTES = 256 * 1024 * 1024
+
+# Smaller backlogs growing while connected are ordinary bursts.
+_BACKLOG_WARNING_MIN_ROWS = 50_000
 
 # ---------------------------------------------------------------------------
 # Rate tracker
@@ -332,6 +338,7 @@ class Receiver:
         # published, refreshed on each publish (live or backlog); exposed
         # via telemetry.
         self._staleness_seconds: float = 0.0
+        self._last_backlog_depth = 0
 
         # Parsed messages waiting for the rabbitmq thread to publish (see
         # _LIVE_QUEUE_MAXSIZE). Each item carries received_at so the
@@ -1041,6 +1048,29 @@ class Receiver:
             # Backlog draining happens inside _rmq_publish_loop already --
             # no separate trigger needed here.
             self._publish_telemetry()
+
+            if not self._shutdown.is_set():
+                self._maintain_fallback()
+
+    def _maintain_fallback(self) -> None:
+        """Warn about a backlog growing despite a connection, and reclaim
+        queue.db's free space."""
+        try:
+            depth = self._fallback.depth()
+            with self._rmq_lock:
+                connected = self._rmq_connected
+            if connected and depth > max(self._last_backlog_depth, _BACKLOG_WARNING_MIN_ROWS):
+                logger.warning(
+                    "Backlog is growing while RabbitMQ is connected: %d messages queued.", depth
+                )
+            self._last_backlog_depth = depth
+
+            if self._fallback.compact_if_bloated(
+                _COMPACT_MIN_FREE_BYTES, _COMPACT_MAX_LIVE_BYTES
+            ):
+                logger.info("Compacted queue.db.")
+        except Exception as exc:
+            logger.warning("Fallback queue maintenance failed: %s", exc)
 
     def _flush_period_counters(self) -> None:
         """Push each connection's accumulated message count into Redis.
