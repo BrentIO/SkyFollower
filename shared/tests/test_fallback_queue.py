@@ -800,27 +800,6 @@ class TestDrainInBackground:
             assert done == [True]
 
 
-class TestIndependentDrainLocksPerTable:
-    def test_two_tables_in_same_db_have_independent_drain_locks(self):
-        with tempfile.TemporaryDirectory() as td:
-            path = os.path.join(td, "s3.db")
-            q1 = FallbackQueue(path, table_name="queue")
-            q2 = FallbackQueue(path, table_name="index_queue")
-            q1.put("a")
-            q2.put("b")
-
-            q1._drain_lock.acquire()
-            try:
-                calls = []
-                q2.drain_in_background(calls.append)
-                deadline = time.monotonic() + 2
-                while q2._drain_lock.locked() and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                assert calls == ["b"]
-            finally:
-                q1._drain_lock.release()
-
-
 class TestDepthAndCompaction:
     def test_depth_tracks_a_partial_drain(self, tmp_path):
         q = FallbackQueue(str(tmp_path / "q.db"))
@@ -872,3 +851,24 @@ class TestFifoLock:
         waiter.join(timeout=5)
 
         assert order == ["waiter", "releaser"]
+
+
+class TestIndependentDrainLocksPerTable:
+    def test_two_tables_in_same_db_have_independent_drain_locks(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "s3.db")
+            q1 = FallbackQueue(path, table_name="queue")
+            q2 = FallbackQueue(path, table_name="index_queue")
+            q1.put("a")
+            q2.put("b")
+
+            q1._drain_lock.acquire()
+            try:
+                calls = []
+                q2.drain_in_background(calls.append)
+                deadline = time.monotonic() + 2
+                while q2._drain_lock.locked() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                assert calls == ["b"]
+            finally:
+                q1._drain_lock.release()
