@@ -93,6 +93,9 @@ _OVERFLOW_WRITE_BATCH_MAX = 5_000
 # enough to exit promptly on shutdown, long enough to avoid busy-spinning.
 _OVERFLOW_WRITER_IDLE_SECONDS = 1.0
 
+# How long shutdown waits for an in-flight publish before saving buffers.
+_SHUTDOWN_PUBLISH_JOIN_SECONDS = 5.0
+
 # Cap on live messages published per pass so heartbeats and the broker's
 # blocked/unblocked signals stay serviced under load; the remainder is
 # taken on the next pass, still ahead of fallback drain.
@@ -348,6 +351,10 @@ class Receiver:
             maxsize=_OVERFLOW_QUEUE_MAXSIZE
         )
 
+        # Closed at shutdown so nothing is buffered after the final save.
+        self._intake_lock = threading.Lock()
+        self._intake_closed = False
+
         # MQTT state
         self._mqtt: Optional[mqtt.Client] = None
         self._mqtt_connected = False
@@ -455,15 +462,17 @@ class Receiver:
                 target=self._heartbeat_loop, daemon=True, name="heartbeat"
             ).start()
 
-        threading.Thread(
+        rmq_thread = threading.Thread(
             target=self._rmq_loop, daemon=True, name="rabbitmq"
-        ).start()
+        )
+        rmq_thread.start()
 
         # Batches live-queue overflow into the SQLite fallback off the
         # source threads.
-        threading.Thread(
+        writer_thread = threading.Thread(
             target=self._overflow_writer_loop, daemon=True, name="overflow-writer"
-        ).start()
+        )
+        writer_thread.start()
 
         threading.Thread(
             target=self._telemetry_loop, daemon=True, name="telemetry"
@@ -485,6 +494,31 @@ class Receiver:
             source_threads.append(t)
 
         self._shutdown.wait()
+        self._persist_buffered(rmq_thread, writer_thread)
+        logger.info("Shutdown complete.")
+
+    def _persist_buffered(
+        self, rmq_thread: threading.Thread, writer_thread: threading.Thread
+    ) -> None:
+        """Save both in-memory queues to queue.db before the process exits."""
+        with self._intake_lock:
+            self._intake_closed = True
+        writer_thread.join()
+        rmq_thread.join(timeout=_SHUTDOWN_PUBLISH_JOIN_SECONDS)
+        # The writer may have exited before intake closed.
+        self._flush_all_overflow()
+
+        live = []
+        while True:
+            try:
+                routing_key, payload, received_at = self._live_queue.get_nowait()
+            except queue.Empty:
+                break
+            live.append(json.dumps(
+                {"routing_key": routing_key, "payload": payload, "received_at": received_at}
+            ))
+        # Live messages predate everything queued, so they go to the front.
+        self._fallback.put_front(live)
 
     def _setup_logging(self) -> None:
         configure_logging(self._cfg.get("log_level"))
@@ -725,6 +759,11 @@ class Receiver:
         ahead of an older row still in queue.db. A full live queue while
         not yet backlogged is what SETS backlogged. If the overflow
         queue is also full, falls back to a direct synchronous write."""
+        with self._intake_lock:
+            if not self._intake_closed:
+                self._buffer_message(routing_key, payload, received_at)
+
+    def _buffer_message(self, routing_key: str, payload: str, received_at: float) -> None:
         if not self._backlogged.is_set():
             try:
                 self._live_queue.put_nowait((routing_key, payload, received_at))
@@ -739,8 +778,8 @@ class Receiver:
     def _overflow_writer_loop(self) -> None:
         """Sole consumer of self._overflow_queue; batches messages into
         the durable SQLite fallback with one commit per pass, keeping
-        fsync-class writes off the socket-read threads. Makes one final
-        pass on shutdown."""
+        fsync-class writes off the socket-read threads. Flushes everything
+        left on shutdown."""
         while not self._shutdown.is_set():
             try:
                 first = self._overflow_queue.get(
@@ -749,8 +788,11 @@ class Receiver:
             except queue.Empty:
                 continue
             self._flush_overflow_batch(first)
-        # Final drain -- flush whatever the source threads left buffered.
-        self._flush_overflow_batch(None)
+        self._flush_all_overflow()
+
+    def _flush_all_overflow(self) -> None:
+        while not self._overflow_queue.empty():
+            self._flush_overflow_batch(None)
 
     def _flush_overflow_batch(self, first: Optional[tuple[str, str, float]]) -> None:
         """Collect up to _OVERFLOW_WRITE_BATCH_MAX queued messages
@@ -840,8 +882,7 @@ class Receiver:
                     except Exception:
                         pass
 
-            if not self._shutdown.is_set():
-                time.sleep(RECONNECT_BACKOFF_SECONDS)
+            self._shutdown.wait(RECONNECT_BACKOFF_SECONDS)
 
     def _rmq_publish_loop(self, conn: pika.BlockingConnection, ch) -> None:
         """Inner loop while connected: pump pika, drain the live queue,
@@ -927,7 +968,7 @@ class Receiver:
         it published cleanly; stops on the first failure so the caller
         can reconnect."""
         published = 0
-        while published < _LIVE_PUBLISH_BATCH_MAX:
+        while published < _LIVE_PUBLISH_BATCH_MAX and not self._shutdown.is_set():
             try:
                 routing_key, payload, received_at = self._live_queue.get_nowait()
             except queue.Empty:
@@ -1264,15 +1305,6 @@ class Receiver:
             )
             self._mqtt.loop_stop()
 
-        with self._rmq_lock:
-            if self._rmq_connection:
-                try:
-                    self._rmq_connection.close()
-                except Exception:
-                    pass
-
-        logger.info("Shutdown complete.")
-
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -1290,7 +1322,6 @@ def main() -> None:
 
     def _handle_signal(sig, frame):
         receiver.shutdown()
-        sys.exit(0)
 
     signal.signal(signal.SIGTERM, _handle_signal)
     signal.signal(signal.SIGINT, _handle_signal)

@@ -76,10 +76,14 @@ loop While running
     ReceiverDB --> OWrite-- : OK
 end
 
-note over OverQ, OWrite
-    On shutdown the writer makes one final pass, so messages still
-    buffered in the overflow queue are persisted rather than lost.
-end note
+opt shutdown requested
+    OWrite -> ReceiverDB++ : **Save everything left in the overflow queue**\n""executemany INSERT INTO queue …; COMMIT""
+    ReceiverDB --> OWrite-- : OK
+    Rmq -> LiveQ++ : **Take every unpublished message**\n""live_queue.get_nowait() until empty""
+    LiveQ --> Rmq-- : Messages
+    Rmq -> ReceiverDB++ : **Save them ahead of the queued rows**\n""INSERT INTO queue (id below MIN(id)) …; COMMIT""
+    ReceiverDB --> Rmq-- : OK
+end
 
 == RabbitMQ thread — sole publisher, drains oldest-first ==
 

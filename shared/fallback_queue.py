@@ -128,6 +128,20 @@ class FallbackQueue:
             )
             self._conn.commit()
 
+    def put_front(self, payloads: list[str]) -> None:
+        """Insert ahead of every queued row, keeping list order."""
+        if not payloads:
+            return
+        now = time.time()
+        with self._lock:
+            oldest = self._conn.execute(f"SELECT MIN(id) FROM {self._table}").fetchone()[0]
+            ids = [None] * len(payloads) if oldest is None else range(oldest - len(payloads), oldest)
+            self._conn.executemany(
+                f"INSERT INTO {self._table} (id, payload, queued_at, retry_count) VALUES (?, ?, ?, 0)",
+                [(row_id, payload, now) for row_id, payload in zip(ids, payloads)],
+            )
+            self._conn.commit()
+
     def _evict_retryable_over_cap_locked(self, incoming_bytes: int) -> None:
         """Ring-buffer eviction for the plain retryable table, mirroring
         `_evict_oldest_if_over_cap()` for the dead-letter directory.
