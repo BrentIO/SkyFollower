@@ -346,8 +346,10 @@ the routing key alongside the payload keeps the drain path identical to the
 live publish path, with no need to re-parse a stored message body to work
 out where it was going.
 
-A publish failure — whether of a live message or a backlog row — persists
-that message to `queue.db` and latches the connection unhealthy; the
+A publish failure latches the connection unhealthy. A failed backlog row
+stays where it is in `queue.db`; a failed live message is saved there,
+together with the rest of the live queue, ahead of the rows already
+queued, so nothing newer overtakes it. The
 `rabbitmq` thread then tears the connection down and reconnects,
 re-validating the flag (a broker holding publishers blocked keeps
 `process_data_events()` succeeding, so the flag, not a connection

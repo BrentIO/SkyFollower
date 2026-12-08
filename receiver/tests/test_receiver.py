@@ -1480,6 +1480,35 @@ class TestRmqPublishLoop:
         assert r._fallback.depth() == 1
         assert r._backlogged.is_set()
 
+    def test_failed_publish_stays_ahead_of_everything_newer(self):
+        r = self._make_receiver()
+        r._rmq_connected = True
+        r._backlogged.set()
+        r._fallback_put("QUEUED", "x", 3.0)
+        r._live_queue.put_nowait(("FAILED", "x", 1.0))
+        r._live_queue.put_nowait(("WAITING", "x", 2.0))
+        ch = MagicMock()
+        ch.basic_publish.side_effect = RuntimeError("boom")
+
+        r._rmq_publish_loop(MagicMock(), ch)
+
+        rows: list[str] = []
+        r._fallback.drain(rows.append)
+        assert [json.loads(row)["routing_key"] for row in rows] == ["FAILED", "WAITING", "QUEUED"]
+        assert r._live_queue.empty()
+
+    def test_waiting_messages_stay_in_memory_if_they_cannot_be_saved(self):
+        r = self._make_receiver()
+        r._live_queue.put_nowait(("WAITING", "x", 2.0))
+        ch = MagicMock()
+        ch.basic_publish.side_effect = RuntimeError("boom")
+
+        with patch.object(r._fallback, "put_front", side_effect=OSError("disk full")), \
+             pytest.raises(OSError):
+            r._publish_one(ch, "FAILED", "x", 1.0)
+
+        assert r._live_queue.get_nowait()[0] == "WAITING"
+
     def test_returns_when_rmq_connected_is_latched_false(self):
         r = self._make_receiver()
         r._rmq_connected = False
