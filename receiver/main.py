@@ -88,7 +88,7 @@ _LIVE_QUEUE_MAXSIZE = 10_000
 
 # Second-stage buffer once _live_queue is full. The overflow-writer thread
 # batches entries into the SQLite fallback so that write stays off the
-# socket-read threads; if this also fills, a source thread writes directly.
+# socket-read threads; if this also fills, a source thread saves a batch itself.
 _OVERFLOW_QUEUE_MAXSIZE = 50_000
 
 # Rows the overflow-writer pulls into a single executemany + commit.
@@ -773,22 +773,28 @@ class Receiver:
         regardless of live-queue space, so nothing newer is published
         ahead of an older row still in queue.db. A full live queue while
         not yet backlogged is what SETS backlogged. If the overflow
-        queue is also full, falls back to a direct synchronous write."""
-        with self._intake_lock:
-            if not self._intake_closed:
-                self._buffer_message(routing_key, payload, received_at)
+        queue is also full, this thread saves its oldest batch to make
+        room."""
+        while True:
+            with self._intake_lock:
+                if self._intake_closed or self._buffer_message(
+                    routing_key, payload, received_at
+                ):
+                    return
+            self._flush_overflow_batch()
 
-    def _buffer_message(self, routing_key: str, payload: str, received_at: float) -> None:
+    def _buffer_message(self, routing_key: str, payload: str, received_at: float) -> bool:
         if not self._backlogged.is_set():
             try:
                 self._live_queue.put_nowait((routing_key, payload, received_at))
-                return
+                return True
             except queue.Full:
                 self._backlogged.set()
         try:
             self._overflow_queue.put_nowait((routing_key, payload, received_at))
+            return True
         except queue.Full:
-            self._fallback_put(routing_key, payload, received_at)
+            return False
 
     def _overflow_writer_loop(self) -> None:
         """Sole consumer of self._overflow_queue; batches messages into
