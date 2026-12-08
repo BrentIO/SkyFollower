@@ -9,6 +9,7 @@ box "Receiver" $OnPrem
     participant "In-memory\noverflow queue" as OverQ
     participant "Overflow-writer\nthread" as OWrite
     participant "RabbitMQ thread" as Rmq
+    participant "Telemetry thread" as Tel
     database "queue.db" as ReceiverDB
 end box
 
@@ -115,8 +116,8 @@ loop While connected
     end
 
     alt live queue was observed empty
-        Rmq -> ReceiverDB++ : **Select the next batch, oldest first**\n""SELECT id, payload, retry_count, last_attempted_at FROM queue ORDER BY id ASC LIMIT 100""
-        ReceiverDB --> Rmq-- : Up to 100 rows (or empty)
+        Rmq -> ReceiverDB++ : **Select the next batch, oldest first**\n""SELECT id, payload, retry_count, last_attempted_at FROM queue ORDER BY id ASC LIMIT 2000""
+        ReceiverDB --> Rmq-- : Up to 2000 rows (or empty)
         loop For each selected row, in id order
             alt row attempted less than 30s ago
                 break
@@ -172,6 +173,15 @@ note over Rmq
     the message processor's own tolerance for the rare out-of-order
     message (cross-receiver skew — see #1956).
 end note
+
+== Every telemetry interval — queue.db maintenance ==
+
+Tel -> ReceiverDB++ : **Check how much of the file is free space**\n""PRAGMA freelist_count; PRAGMA page_count""
+ReceiverDB --> Tel-- : Page counts
+opt at least 512 MB free and at most 256 MB of data
+    Tel -> ReceiverDB++ : **Compact the file**\n""VACUUM; PRAGMA wal_checkpoint(TRUNCATE)""
+    ReceiverDB --> Tel-- : OK
+end
 
 == Connection drops, or a publish latched it unhealthy ==
 

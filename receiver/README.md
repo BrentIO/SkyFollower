@@ -310,7 +310,7 @@ The `rabbitmq` thread's inner loop, while the connection is up:
    per pass only so step 1 keeps running under sustained load).
 3. Only when nothing is waiting live, advances the SQLite fallback backlog
    by **one bounded batch** (`_FALLBACK_DRAIN_BATCH_MAX` rows, default
-   100), in one `SELECT` + one `DELETE`/`commit` for the batch, then loops
+   2,000), in one `SELECT` + one `DELETE`/`commit` for the batch, then loops
    straight back to step 2. A batch that empties `queue.db` while the live
    queue was also observed empty this same pass clears `self._backlogged`.
 
@@ -318,10 +318,8 @@ A backlog drain of any size can never delay a live message by more than
 `_FALLBACK_DRAIN_BATCH_MAX` `basic_publish()` calls, because backlog rows
 are only ever pulled on a pass where the live queue was observed empty,
 and the live queue is re-checked between every batch (never mid-batch).
-That constant is a live-latency budget — deliberately two orders of
-magnitude below the live queue's own per-pass cap — not a
-throughput-maximising number; it exists because draining one row per pass
-capped post-outage catch-up at roughly one SQLite commit per message.
+The batch is large so that draining still outpaces incoming messages when
+each disk commit is slow.
 `blocked_connection_timeout` on the connection bounds the one case pika
 can still stall in — the broker holding publishers blocked on a resource
 alarm while the socket stays up — by tearing the connection down so the
@@ -375,6 +373,16 @@ Batched draining widens that window from one row to at most
 `_FALLBACK_DRAIN_BATCH_MAX`; it is a difference of degree, not a new
 failure class, and the message processor already absorbs redelivered
 positions via an `INSERT OR IGNORE` on its `(icao_hex, timestamp)` index.
+
+### Large backlogs
+
+SQLite does not shrink `queue.db` as rows are deleted, and writing into the
+scattered free space is very slow on SD cards. Every telemetry interval the
+receiver compacts the file (`VACUUM`) once it holds at least 512 MB of free
+space and no more than 256 MB of data; publishing pauses while it runs. The
+queue's lock is granted in arrival order, so saving new messages cannot
+starve the drain. A warning is logged if more than 50,000 messages are queued
+and the number is still rising while RabbitMQ is connected.
 
 ### Dead-Lettering Poison Messages
 

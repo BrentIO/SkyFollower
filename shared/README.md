@@ -138,6 +138,9 @@ time via a relative path reference in their `requirements.txt`.
   a single commit, for a caller batching a burst of queued writes (the
   receiver's overflow-writer thread) rather than paying a commit per
   message.
+  Its lock is granted in arrival order, `depth()` is derived from the id
+  range (rows only leave oldest-first), and `compact_if_bloated()` reclaims
+  the file space a drained backlog leaves behind.
 
   The connection runs `journal_mode=WAL` with `synchronous=NORMAL`: a
   commit no longer fsyncs on every call, so `put()`/`put_many()` are cheap
