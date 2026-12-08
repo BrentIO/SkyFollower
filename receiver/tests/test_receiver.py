@@ -871,31 +871,19 @@ class TestEnqueueLive:
         assert r._fallback.depth() == 0
         assert r._backlogged.is_set()
 
-    def test_both_queues_full_falls_back_to_a_direct_disk_write(self):
-        """Last-resort pressure valve: only when the overflow queue has
-        also filled does a source thread take the synchronous SQLite write
-        itself -- still without blocking or dropping."""
+    def test_both_queues_full_saves_the_older_messages_first(self):
         r = self._make_receiver()
         r._live_queue = queue.Queue(maxsize=1)
         r._overflow_queue = queue.Queue(maxsize=1)
         r._enqueue_live("A", "1", 1.0)  # fills live queue
         r._enqueue_live("B", "2", 2.0)  # fills overflow queue
 
-        completed = threading.Event()
+        r._enqueue_live("C", "3", 3.0)
 
-        def _enqueue_third():
-            r._enqueue_live("C", "3", 3.0)
-            completed.set()
-
-        t = threading.Thread(target=_enqueue_third)
-        t.start()
-        t.join(timeout=2)
-
-        assert completed.is_set(), "_enqueue_live blocked with both queues full"
-        assert r._fallback.depth() == 1
         captured: list[str] = []
         r._fallback.drain(captured.append)
-        assert json.loads(captured[0]) == {"routing_key": "C", "payload": "3", "received_at": 3.0}
+        assert [json.loads(c)["routing_key"] for c in captured] == ["B"]
+        assert r._overflow_queue.get_nowait() == ("C", "3", 3.0)
 
     def test_route_message_uses_enqueue_live(self):
         r = self._make_receiver()

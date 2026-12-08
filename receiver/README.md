@@ -276,8 +276,8 @@ right now:
   batches messages into the SQLite fallback (`queue.db`) with one
   `executemany` + one commit per pass, so the fsync-class disk write
   stays off every socket-read thread. Only if the overflow queue *also*
-  fills (the writer somehow can't keep pace) does a source thread take a
-  direct synchronous fallback write itself — a last-resort pressure valve
+  fills (the writer somehow can't keep pace) does a source thread save the
+  oldest overflow batch itself to make room — a last-resort pressure valve
   that a sustained outage does not normally reach, not the steady state
   it settles into.
 

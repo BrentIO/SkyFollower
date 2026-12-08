@@ -43,8 +43,12 @@ loop For each parsed message
             OverQ --> Src-- : Buffered
         else overflow queue also full (last-resort pressure valve)
             OverQ --> Src-- : Full
-            Src -> ReceiverDB++ : **Write one row directly**\n""INSERT INTO queue {routing_key, message_json}""
+            Src -> OverQ++ : **Take the oldest batch**\n""overflow_queue.get_nowait() up to _OVERFLOW_WRITE_BATCH_MAX""
+            OverQ --> Src-- : Batch of messages
+            Src -> ReceiverDB++ : **Save it**\n""executemany INSERT INTO queue …; COMMIT""
             ReceiverDB --> Src-- : OK
+            Src -> OverQ++ : **Add the new message behind the rest**\n""overflow_queue.put_nowait((icao_hex, message_json))""
+            OverQ --> Src-- : Buffered
         end
     else backlogged is clear (caught up)
         Src -> LiveQ++ : **Hand off the parsed message**\n""live_queue.put_nowait((icao_hex, message_json))""
@@ -66,8 +70,12 @@ loop For each parsed message
                 OverQ --> Src-- : Buffered
             else overflow queue also full (last-resort pressure valve)
                 OverQ --> Src-- : Full
-                Src -> ReceiverDB++ : **Write one row directly**\n""INSERT INTO queue {routing_key, message_json}""
+                Src -> OverQ++ : **Take the oldest batch**\n""overflow_queue.get_nowait() up to _OVERFLOW_WRITE_BATCH_MAX""
+                OverQ --> Src-- : Batch of messages
+                Src -> ReceiverDB++ : **Save it**\n""executemany INSERT INTO queue …; COMMIT""
                 ReceiverDB --> Src-- : OK
+                Src -> OverQ++ : **Add the new message behind the rest**\n""overflow_queue.put_nowait((icao_hex, message_json))""
+                OverQ --> Src-- : Buffered
             end
         end
     end
