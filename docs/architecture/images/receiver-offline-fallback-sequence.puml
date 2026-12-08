@@ -110,7 +110,9 @@ loop While connected
             Rmq -\ AdsbX : **Publish**\n""channel.basic_publish(exchange='adsb', routing_key=icao_hex)""
             opt basic_publish raises
                 Rmq -> Rmq : **Set RabbitMQ is Disconnected, set backlogged**\n""rmq_connected = False; backlogged = True""
-                Rmq -> ReceiverDB++ : **Persist the message**\n""INSERT INTO queue {routing_key, message_json}""
+                Rmq -> LiveQ++ : **Take every message still waiting**\n""live_queue.get_nowait() until empty""
+                LiveQ --> Rmq-- : Messages, oldest first
+                Rmq -> ReceiverDB++ : **Save them all ahead of the queued rows**\n""INSERT INTO queue (id below MIN(id)) …; COMMIT""
                 ReceiverDB --> Rmq-- : OK
                 break
                     Rmq -> Rmq : **Stop the pass**\n""next loop guard sees the latch and reconnects""

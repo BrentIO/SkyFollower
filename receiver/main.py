@@ -523,17 +523,19 @@ class Receiver:
         # The writer may have exited before intake closed.
         self._flush_all_overflow()
 
-        live = []
+        self._save_ahead_of_backlog(self._take_live())
+
+    def _take_live(self) -> list[tuple[str, str, float]]:
+        messages = []
         while True:
             try:
-                routing_key, payload, received_at = self._live_queue.get_nowait()
+                messages.append(self._live_queue.get_nowait())
             except queue.Empty:
-                break
-            live.append(json.dumps(
-                {"routing_key": routing_key, "payload": payload, "received_at": received_at}
-            ))
-        # Live messages predate everything queued, so they go to the front.
-        self._fallback.put_front(live)
+                return messages
+
+    def _save_ahead_of_backlog(self, messages: list[tuple[str, str, float]]) -> None:
+        """Only for live-queue content, which predates every queued row."""
+        self._fallback.put_front([self._wrap_row(*m) for m in messages])
 
     def _setup_logging(self) -> None:
         configure_logging(self._cfg.get("log_level"))
@@ -1007,8 +1009,8 @@ class Receiver:
 
     def _publish_one(self, ch, routing_key: str, payload: str, received_at: float) -> bool:
         """basic_publish one message on the rabbitmq thread. On failure,
-        latch the connection unhealthy, set self._backlogged, and persist
-        to the SQLite fallback so the message is never dropped."""
+        latch the connection unhealthy, set self._backlogged, and save it
+        and the rest of the live queue ahead of the queued rows."""
         try:
             ch.basic_publish(
                 exchange=ADSB_EXCHANGE,
@@ -1022,8 +1024,15 @@ class Receiver:
             logger.debug("RabbitMQ publish failed: %s — writing to fallback.", exc)
             with self._rmq_lock:
                 self._rmq_connected = False
-            self._backlogged.set()
-            self._fallback_put(routing_key, payload, received_at)
+            with self._intake_lock:
+                self._backlogged.set()
+            waiting = self._take_live()
+            try:
+                self._save_ahead_of_backlog([(routing_key, payload, received_at), *waiting])
+            except Exception:
+                for message in waiting:
+                    self._live_queue.put_nowait(message)
+                raise
             return False
 
     def _publish_fallback_row(self, ch, wrapped: str) -> None:
@@ -1050,13 +1059,17 @@ class Receiver:
                 self._rmq_connected = False
             raise
 
-    def _fallback_put(self, routing_key: str, payload: str, received_at: float) -> None:
+    @staticmethod
+    def _wrap_row(routing_key: str, payload: str, received_at: float) -> str:
         """FallbackQueue is payload-only, with no routing_key column, so
         the routing key and received_at are wrapped into one JSON string
         here and unwrapped again in _publish_fallback_row."""
-        self._fallback.put(json.dumps(
+        return json.dumps(
             {"routing_key": routing_key, "payload": payload, "received_at": received_at}
-        ))
+        )
+
+    def _fallback_put(self, routing_key: str, payload: str, received_at: float) -> None:
+        self._fallback.put(self._wrap_row(routing_key, payload, received_at))
 
     # ------------------------------------------------------------------
     # MQTT
