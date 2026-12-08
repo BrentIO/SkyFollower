@@ -872,3 +872,15 @@ class TestIndependentDrainLocksPerTable:
                 assert calls == ["b"]
             finally:
                 q1._drain_lock.release()
+
+
+class TestPutFront:
+    def test_goes_ahead_of_queued_rows(self):
+        with tempfile.TemporaryDirectory() as d:
+            q = FallbackQueue(os.path.join(d, "q.db"))
+            q.put_front(["c"])
+            q.put_front(["a", "b"])
+            q.put("d")
+            seen = []
+            q.drain(seen.append)
+            assert seen == ["a", "b", "c", "d"]

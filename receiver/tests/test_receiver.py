@@ -2684,3 +2684,55 @@ class TestHaDiscoveryStartedAt:
         payload = payloads[topic]
         assert payload["object_id"] == f"SkyFollower_receiver_{r._id}_started_at"
         assert payload["unique_id"] == f"SkyFollower_receiver_{r._id}_started_at"
+
+
+class TestShutdownPersistsBuffers:
+    def _make_receiver(self):
+        from receiver.main import Receiver
+        cfg = {
+            "sources": [],
+            "rabbitmq": {"host": "localhost", "username": "u", "password": "p"},
+        }
+        with patch("receiver.main.DATA_DIR", tempfile.mkdtemp()):
+            return Receiver(cfg)
+
+    def _stopped_thread(self):
+        t = threading.Thread(target=lambda: None)
+        t.start()
+        return t
+
+    def _queued_keys(self, r):
+        keys = []
+        r._fallback.drain(lambda w: keys.append(json.loads(w)["routing_key"]))
+        return keys
+
+    def test_saves_both_queues_with_live_messages_first(self):
+        r = self._make_receiver()
+        r._fallback_put("DISK", "x", 2.0)
+        r._live_queue.put_nowait(("LIVE1", "x", 1.0))
+        r._live_queue.put_nowait(("LIVE2", "x", 1.5))
+        r._overflow_queue.put_nowait(("OVER", "x", 3.0))
+
+        r._persist_buffered(self._stopped_thread(), self._stopped_thread())
+
+        assert self._queued_keys(r) == ["LIVE1", "LIVE2", "DISK", "OVER"]
+
+    def test_saves_more_than_one_write_batch(self):
+        r = self._make_receiver()
+        for i in range(25):
+            r._overflow_queue.put_nowait((f"H{i}", "x", float(i)))
+        r._shutdown.set()
+
+        with patch("receiver.main._OVERFLOW_WRITE_BATCH_MAX", 10):
+            r._overflow_writer_loop()
+
+        assert r._fallback.depth() == 25
+
+    def test_messages_arriving_after_the_save_are_not_buffered(self):
+        r = self._make_receiver()
+        r._persist_buffered(self._stopped_thread(), self._stopped_thread())
+
+        r._enqueue_live("LATE", "x", 1.0)
+
+        assert r._live_queue.empty()
+        assert r._overflow_queue.empty()

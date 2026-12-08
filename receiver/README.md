@@ -354,12 +354,12 @@ separate periodic drain trigger. If RabbitMQ drops mid-batch, whatever
 rows already published in that batch are deleted, the rest stay queued,
 and draining resumes oldest-first on the next reconnect.
 
-Messages buffered in the in-memory live queue during a brief outage are
-lost if the process is killed before it reconnects (a bounded amount —
-see `_LIVE_QUEUE_MAXSIZE`). Once that buffer fills, further messages go to
-the overflow queue and the `overflow-writer` thread persists them to the
-durable `queue.db` in batches; on a clean shutdown the writer makes one
-final pass so nothing still buffered in the overflow queue is dropped. A
+Once the live queue fills, further messages go to the overflow queue and
+the `overflow-writer` thread persists them to the durable `queue.db` in
+batches. On a clean shutdown (`SIGTERM`) both in-memory queues are saved to
+`queue.db`, live-queue messages ahead of the rows already there, so a
+restart publishes them in order; `stop_grace_period` in the compose file
+allows time for this. A crash or `SIGKILL` loses whatever was in memory. A
 clean reconnect drains the in-memory live queue ahead of the disk
 backlog. `FallbackQueue` runs `synchronous=NORMAL` (WAL): a plain process
 crash still replays every committed row, only a host power loss can drop
