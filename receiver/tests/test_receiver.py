@@ -2763,3 +2763,36 @@ class TestShutdownPersistsBuffers:
 
         assert r._live_queue.empty()
         assert r._overflow_queue.empty()
+
+
+class TestWithoutMqtt:
+    def _make_receiver(self, mqtt_host):
+        cfg = {
+            "sources": [],
+            "rabbitmq": {"host": "localhost", "username": "u", "password": "p"},
+            "mqtt": {"host": mqtt_host, "port": 1883, "username": "", "password": ""},
+        }
+        with patch("receiver.main.DATA_DIR", tempfile.mkdtemp()):
+            return receiver_main.Receiver(cfg)
+
+    def _heartbeat_written(self, r):
+        path = os.path.join(tempfile.mkdtemp(), "heartbeat")
+        r._rmq_connected = True
+        with patch("receiver.main._HEALTHCHECK_HEARTBEAT_PATH", path), \
+             patch("receiver.main.time.sleep", lambda _: r._shutdown.set()):
+            r._healthcheck_loop()
+        return os.path.exists(path)
+
+    def test_blank_host_disables_mqtt(self):
+        r = self._make_receiver("")
+
+        r._connect_mqtt()
+
+        assert r._mqtt is None
+        assert self._heartbeat_written(r)
+
+    def test_configured_but_disconnected_mqtt_is_unhealthy(self):
+        r = self._make_receiver("broker")
+        r._mqtt = MagicMock()
+
+        assert not self._heartbeat_written(r)

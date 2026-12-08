@@ -1047,12 +1047,12 @@ class Receiver:
 
     def _connect_mqtt(self) -> None:
         mc = self._cfg.get("mqtt")
-        if not mc:
-            return
-
         self._mqtt = build_mqtt_client(
             mc, will_topic=f"SkyFollower/receiver/{self._id}/status"
         )
+        if self._mqtt is None:
+            return
+
         self._mqtt.on_connect = self._on_mqtt_connect
         self._mqtt.on_disconnect = self._on_mqtt_disconnect
         try:
@@ -1221,14 +1221,14 @@ class Receiver:
     # ------------------------------------------------------------------
 
     def _healthcheck_loop(self) -> None:
-        """Touch a heartbeat file while connected to both RabbitMQ and
-        MQTT, for Docker's HEALTHCHECK to check the mtime of."""
+        """Touch a heartbeat file while connected to RabbitMQ, and to MQTT
+        if configured, for Docker's HEALTHCHECK to check the mtime of."""
         heartbeat_path = pathlib.Path(_HEALTHCHECK_HEARTBEAT_PATH)
         heartbeat_path.parent.mkdir(parents=True, exist_ok=True)
         while not self._shutdown.is_set():
             with self._rmq_lock:
                 rmq_connected = self._rmq_connected
-            if rmq_connected and self._mqtt_connected:
+            if rmq_connected and (self._mqtt is None or self._mqtt_connected):
                 try:
                     heartbeat_path.touch()
                 except OSError:
