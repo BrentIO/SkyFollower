@@ -40,7 +40,12 @@ import redis as redis_lib
 
 from shared.adsb_1090 import parse_tcp_stream
 from shared.config import DATA_DIR, ConfigError, load_config
-from shared.fallback_queue import DRAIN_EMPTY, DRAIN_PROGRESSED, FallbackQueue
+from shared.fallback_queue import (
+    DRAIN_EMPTY,
+    DRAIN_PROGRESSED,
+    FallbackQueue,
+    FifoLock,
+)
 from shared.ha_discovery import build_ha_device
 from shared.logging_setup import configure_logging
 from shared.models import InboundMessage
@@ -89,9 +94,8 @@ _OVERFLOW_QUEUE_MAXSIZE = 50_000
 # Rows the overflow-writer pulls into a single executemany + commit.
 _OVERFLOW_WRITE_BATCH_MAX = 5_000
 
-# Poll timeout for the overflow-writer when its queue is empty -- short
-# enough to exit promptly on shutdown, long enough to avoid busy-spinning.
-_OVERFLOW_WRITER_IDLE_SECONDS = 1.0
+# Overflow-writer's wait when its queue is empty.
+_OVERFLOW_WRITER_IDLE_SECONDS = 0.1
 
 # How long shutdown waits for an in-flight publish before saving buffers.
 _SHUTDOWN_PUBLISH_JOIN_SECONDS = 5.0
@@ -363,6 +367,7 @@ class Receiver:
 
         # Closed at shutdown so nothing is buffered after the final save.
         self._intake_lock = threading.Lock()
+        self._writer_lock = FifoLock()
         self._intake_closed = False
 
         # MQTT state
@@ -791,26 +796,25 @@ class Receiver:
         fsync-class writes off the socket-read threads. Flushes everything
         left on shutdown."""
         while not self._shutdown.is_set():
-            try:
-                first = self._overflow_queue.get(
-                    timeout=_OVERFLOW_WRITER_IDLE_SECONDS
-                )
-            except queue.Empty:
+            if self._overflow_queue.empty():
+                self._shutdown.wait(_OVERFLOW_WRITER_IDLE_SECONDS)
                 continue
-            self._flush_overflow_batch(first)
+            self._flush_overflow_batch()
         self._flush_all_overflow()
 
     def _flush_all_overflow(self) -> None:
         while not self._overflow_queue.empty():
-            self._flush_overflow_batch(None)
+            self._flush_overflow_batch()
 
-    def _flush_overflow_batch(self, first: Optional[tuple[str, str, float]]) -> None:
-        """Collect up to _OVERFLOW_WRITE_BATCH_MAX queued messages
-        (starting with `first`, if already dequeued) and persist them in
-        one FallbackQueue.put_many() call."""
+    def _flush_overflow_batch(self) -> None:
+        """Persist up to _OVERFLOW_WRITE_BATCH_MAX queued messages in one
+        FallbackQueue.put_many() call."""
+        # Held from dequeue to commit, so _resume_live never misses a batch.
+        with self._writer_lock:
+            self._write_overflow_batch()
+
+    def _write_overflow_batch(self) -> None:
         batch: list[tuple[str, str, float]] = []
-        if first is not None:
-            batch.append(first)
         while len(batch) < _OVERFLOW_WRITE_BATCH_MAX:
             try:
                 batch.append(self._overflow_queue.get_nowait())
@@ -829,6 +833,20 @@ class Receiver:
                 "Overflow writer could not persist %d message(s): %s",
                 len(wrapped), exc,
             )
+
+    def _resume_live(self) -> None:
+        """Clear self._backlogged once nothing older is left on disk,
+        moving messages not yet saved across to the live queue. Leaves it
+        set if queue.db has rows or the live queue can't hold them all."""
+        with self._writer_lock, self._intake_lock:
+            if not self._fallback.is_empty():
+                return
+            room = self._live_queue.maxsize - self._live_queue.qsize()
+            if self._overflow_queue.qsize() > room:
+                return
+            while not self._overflow_queue.empty():
+                self._live_queue.put_nowait(self._overflow_queue.get_nowait())
+            self._backlogged.clear()
 
     # ------------------------------------------------------------------
     # RabbitMQ
@@ -937,12 +955,11 @@ class Receiver:
                 _FALLBACK_DRAIN_BATCH_MAX,
             )
             if step == DRAIN_EMPTY and self._backlogged.is_set():
-                # Confirmed empty on both sides this pass -- only now is
-                # it safe to let new messages resume entering the live
-                # queue directly. Clearing on anything less than a
-                # confirmed empty drain would reopen the ordering bug
-                # this flag exists to prevent.
-                self._backlogged.clear()
+                self._resume_live()
+                if self._backlogged.is_set():
+                    # The overflow writer still has older messages to save.
+                    self._shutdown.wait(_OVERFLOW_WRITER_IDLE_SECONDS)
+                    continue
             if step == DRAIN_PROGRESSED:
                 continue
 

@@ -996,13 +996,13 @@ class TestBacklogFlag:
         r._backlogged.set()
         for i in range(5):
             r._enqueue_live(f"OLD{i}", f"old-{i}", float(i))
-        r._flush_overflow_batch(None)  # overflow-writer's job, done inline here
+        r._flush_overflow_batch()  # overflow-writer's job, done inline here
         assert r._fallback.depth() == 5
 
         # Fresh "live" traffic arrives while still backlogged.
         r._enqueue_live("NEW0", "new-0", 100.0)
         r._enqueue_live("NEW1", "new-1", 101.0)
-        r._flush_overflow_batch(None)  # overflow-writer's job, done inline here
+        r._flush_overflow_batch()  # overflow-writer's job, done inline here
         assert r._fallback.depth() == 7
 
         published = []
@@ -1027,6 +1027,102 @@ class TestBacklogFlag:
         # Nothing newer ever reached the wire ahead of the older backlog.
         assert published == ["OLD0", "OLD1", "OLD2", "OLD3", "OLD4", "NEW0", "NEW1"]
         assert not r._backlogged.is_set(), "flag must clear once both queues are confirmed empty"
+
+    def test_unsaved_messages_go_out_before_newer_ones_when_the_flag_clears(self):
+        r = self._make_receiver()
+        r._backlogged.set()
+        r._enqueue_live("OLD", "x", 1.0)
+
+        r._resume_live()
+        r._enqueue_live("NEW", "y", 2.0)
+
+        assert not r._backlogged.is_set()
+        assert [r._live_queue.get_nowait()[0] for _ in range(2)] == ["OLD", "NEW"]
+        assert r._overflow_queue.empty()
+
+    def test_flag_waits_for_a_batch_the_writer_is_still_saving(self):
+        r = self._make_receiver()
+        r._backlogged.set()
+        r._enqueue_live("OLD", "x", 1.0)
+        saving, release = threading.Event(), threading.Event()
+        put_many = r._fallback.put_many
+
+        def _slow_put_many(rows):
+            saving.set()
+            release.wait(3)
+            put_many(rows)
+
+        with patch.object(r._fallback, "put_many", side_effect=_slow_put_many):
+            writer = threading.Thread(target=r._flush_overflow_batch)
+            writer.start()
+            assert saving.wait(3)
+            resume = threading.Thread(target=r._resume_live)
+            resume.start()
+            resume.join(timeout=0.2)
+            assert r._backlogged.is_set()
+            release.set()
+            writer.join(timeout=3)
+            resume.join(timeout=3)
+
+        assert r._backlogged.is_set()
+        assert r._fallback.depth() == 1
+
+    def test_flag_stays_set_when_unsaved_messages_exceed_the_live_queue(self):
+        r = self._make_receiver()
+        r._live_queue = queue.Queue(maxsize=1)
+        r._backlogged.set()
+        r._enqueue_live("A", "x", 1.0)
+        r._enqueue_live("B", "y", 2.0)
+
+        r._resume_live()
+
+        assert r._backlogged.is_set()
+        assert r._live_queue.empty()
+        assert r._overflow_queue.qsize() == 2
+
+    def test_flag_clears_under_continuous_traffic(self):
+        r = self._make_receiver()
+        r._rmq_connected = True
+        r._backlogged.set()
+        for i in range(2000):
+            r._fallback_put("BACK", str(i), float(i))
+        published = []
+        ch = MagicMock()
+        ch.basic_publish.side_effect = lambda **kw: published.append(kw["body"])
+        stop_feeding = threading.Event()
+        sent = []
+
+        def _feed():
+            while not stop_feeding.is_set():
+                sent.append(len(sent))
+                r._enqueue_live("LIVE", f"live-{sent[-1]}", 1.0)
+                time.sleep(0.0005)
+
+        threads = [
+            threading.Thread(target=_feed),
+            threading.Thread(target=r._overflow_writer_loop),
+            threading.Thread(target=r._rmq_publish_loop, args=(MagicMock(), ch)),
+        ]
+        for t in threads:
+            t.start()
+        try:
+            deadline = time.time() + 5
+            while r._backlogged.is_set() and time.time() < deadline:
+                time.sleep(0.01)
+            cleared = not r._backlogged.is_set()
+            stop_feeding.set()
+            threads[0].join(timeout=3)
+            deadline = time.time() + 5
+            while len(published) < 2000 + len(sent) and time.time() < deadline:
+                time.sleep(0.01)
+        finally:
+            stop_feeding.set()
+            r._shutdown.set()
+            for t in threads:
+                t.join(timeout=3)
+
+        assert cleared
+        assert published[2000:] == [f"live-{i}".encode() for i in sent]
 
 
 class TestBacklogAfterRestart:
@@ -1077,7 +1173,7 @@ class TestOverflowWriter:
             r._overflow_queue.put_nowait((f"HEX{i:04d}", str(i), float(i)))
 
         with patch.object(r._fallback, "put_many", wraps=r._fallback.put_many) as pm:
-            r._flush_overflow_batch(None)
+            r._flush_overflow_batch()
 
         assert pm.call_count == 1
         assert r._fallback.depth() == 2000
@@ -1088,7 +1184,7 @@ class TestOverflowWriter:
         r._overflow_queue.put_nowait(("AAA111", "first", 1.0))
         r._overflow_queue.put_nowait(("BBB222", "second", 2.0))
 
-        r._flush_overflow_batch(None)
+        r._flush_overflow_batch()
 
         captured: list[str] = []
         r._fallback.drain(captured.append)
@@ -1102,7 +1198,7 @@ class TestOverflowWriter:
         with patch("receiver.main._OVERFLOW_WRITE_BATCH_MAX", 10):
             for i in range(25):
                 r._overflow_queue.put_nowait((f"H{i}", str(i), float(i)))
-            r._flush_overflow_batch(None)
+            r._flush_overflow_batch()
 
         assert r._fallback.depth() == 10
         assert r._overflow_queue.qsize() == 15
@@ -1110,7 +1206,7 @@ class TestOverflowWriter:
     def test_flush_is_a_noop_on_an_empty_queue(self):
         r = self._make_receiver()
         with patch.object(r._fallback, "put_many") as pm:
-            r._flush_overflow_batch(None)
+            r._flush_overflow_batch()
         pm.assert_not_called()
 
     def test_writer_loop_drains_a_final_time_on_shutdown(self):

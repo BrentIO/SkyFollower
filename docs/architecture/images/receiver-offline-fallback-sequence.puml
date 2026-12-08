@@ -77,9 +77,8 @@ end
 == Overflow-writer thread — batches overflow to disk, off the socket-read path ==
 
 loop While running
-    OWrite -> OverQ++ : **Wait for the next overflow message**\n""overflow_queue.get(timeout=1s)""
-    OverQ --> OWrite-- : (routing_key, message_json)
-    OWrite -> OverQ++ : **Take whatever else is queued, up to the batch cap**\n""overflow_queue.get_nowait() until empty or _OVERFLOW_WRITE_BATCH_MAX""
+    OWrite -> OWrite : **Wait until there is something to save**\n""while overflow_queue.empty(): shutdown.wait(0.1)""
+    OWrite -> OverQ++ : **Take what is queued, up to the batch cap**\n""overflow_queue.get_nowait() until empty or _OVERFLOW_WRITE_BATCH_MAX""
     OverQ --> OWrite-- : Batch of messages
     OWrite -> ReceiverDB++ : **Persist the whole batch in one commit**\n""executemany INSERT INTO queue …; COMMIT (synchronous=NORMAL, WAL)""
     ReceiverDB --> OWrite-- : OK
@@ -163,13 +162,22 @@ loop While connected
             Rmq -> ReceiverDB++ : **Delete the whole published prefix in one commit**\n""DELETE FROM queue WHERE id IN (…succeeded ids…); COMMIT""
             ReceiverDB --> Rmq-- : OK
         end
-        opt queue.db confirmed empty after this batch, and the live queue is also empty
-            Rmq -> Rmq : **Clear backlogged**\n""backlogged = False""
-            note right of Rmq
-                Only cleared on a *confirmed* full drain of both queues —
-                never merely "small enough". Source threads resume
-                feeding the live queue directly from this point on.
-            end note
+        opt queue.db found empty while backlogged
+            Rmq -> OWrite++ : **Wait for the current batch to be saved, then hold the writer**\n""writer_lock.acquire()""
+            OWrite --> Rmq : Writer held
+            Rmq -> ReceiverDB++ : **Check that nothing new was saved**\n""SELECT 1 FROM queue LIMIT 1""
+            ReceiverDB --> Rmq-- : Row or nothing
+            alt no rows, and the unsaved messages fit in the live queue
+                Rmq -> OverQ++ : **Take every unsaved message**\n""overflow_queue.get_nowait() until empty""
+                OverQ --> Rmq-- : Messages, oldest first
+                Rmq -> LiveQ++ : **Put them in line to be published**\n""live_queue.put_nowait(…)""
+                LiveQ --> Rmq-- : OK
+                Rmq -> Rmq : **Clear backlogged**\n""backlogged = False""
+            else rows were saved, or too many messages to move
+                Rmq -> Rmq : **Stay backlogged and drain again**\n""shutdown.wait(0.1)""
+            end
+            Rmq -> OWrite : **Release the writer**\n""writer_lock.release()""
+            OWrite --> Rmq-- : Released
         end
     else live queue still had traffic
         Rmq -> Rmq : **Loop — re-check the live queue before the next batch**
