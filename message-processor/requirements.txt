@@ -5,4 +5,4 @@ pyModeS978==2026.9.1
 pika==1.5.0
 paho-mqtt==2.2.0
 shapely==2.2.0
-redis==8.1.0
+redis==8.2.0
