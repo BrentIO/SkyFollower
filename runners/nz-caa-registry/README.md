@@ -1,5 +1,11 @@
 # New Zealand 🇳🇿 CAA Registry
 
+> **This runner is disabled.** The NZ CAA register download is behind a
+> human-verification challenge, so it cannot be fetched automatically. No
+> image is published and nothing schedules it. Records it already imported
+> expire after 14 days, after which `ZK-` aircraft have Mictronics data only.
+> See [Removing its Home Assistant entities](#removing-its-home-assistant-entities).
+
 | | |
 |---|---|
 | **Name** | `nz-caa-registry` |
@@ -7,7 +13,7 @@
 | **Registration prefix** | `ZK-` |
 | **Data source** | https://www.aviation.govt.nz/assets/aircraft/aircraft-register/Aircraft-Register-for-website.csv |
 | **Format** | CSV (fixed URL) |
-| **Run frequency** | Weekly (Wednesday, 05:10 UTC) |
+| **Run frequency** | Not scheduled (disabled) |
 | **Depends on Mictronics for ICAO hex** | No — the CSV publishes its own `Mode S Code HEX` column, so `icao_hex` is read directly from the source data. |
 
 ## How it works
@@ -125,3 +131,19 @@ Published once, at the end of a run, to `SkyFollower/runner/nz-caa-registry/stat
 | `last_run_status` | `Success` or `Failure` | String |
 
 Home Assistant autodiscovery configs are also published (retained) to `homeassistant/sensor/SkyFollower_runner_nz_caa_registry_{name}/config` for each of the three stats above.
+
+## Removing its Home Assistant entities
+
+The runner's retained MQTT messages stay on the broker. Clearing them removes
+its sensors and, while `core-health` is running, its update entity. Add `-h`,
+`-u` and `-P` as your broker requires:
+
+```bash
+for topic in \
+  homeassistant/sensor/SkyFollower_runner_nz_caa_registry_{records_imported,last_run_at,last_run_status}/config \
+  SkyFollower/runner/nz-caa-registry/statistic/{records_imported,last_run_at,last_run_status} \
+  SkyFollower/register/SkyFollower_runner_nz_caa_registry{,/update}
+do
+  mosquitto_pub -t "$topic" -r -n
+done
+```
