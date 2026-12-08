@@ -2390,3 +2390,13 @@ class TestArchiveEnrichmentBackfillLive:
         finally:
             client.delete(key)
             client.close()
+
+
+class TestWithoutMqtt:
+    def test_blank_host_disables_mqtt(self):
+        p, _ = _make_processor(tempfile.mkdtemp())
+        p._cfg["mqtt"] = {"host": "", "port": 1883, "username": "", "password": ""}
+
+        p._connect_mqtt()
+
+        assert p._mqtt is None

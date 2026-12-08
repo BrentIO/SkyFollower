@@ -1853,10 +1853,10 @@ class MessageProcessor:
 
     def _connect_mqtt(self) -> None:
         mc = self._cfg.get("mqtt")
-        if not mc:
-            return
         lwtopic = f"SkyFollower/message-processor/{self._id}/status"
         self._mqtt = build_mqtt_client(mc, will_topic=lwtopic)
+        if self._mqtt is None:
+            return
         self._mqtt.on_connect = self._on_mqtt_connect
         self._mqtt.on_disconnect = self._on_mqtt_disconnect
         try:

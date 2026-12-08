@@ -6454,3 +6454,13 @@ class TestSharedEnrichmentHelpers:
             p._enrich_operator(f)
         prefix.assert_called_once_with("DAL659", f.aircraft)
         mock_redis.json.return_value.get.assert_not_called()
+
+
+class TestWithoutMqtt:
+    def test_blank_host_disables_mqtt(self):
+        p, _ = _make_processor()
+        p._cfg["mqtt"] = {"host": "", "port": 1883, "username": "", "password": ""}
+
+        p._connect_mqtt()
+
+        assert p._mqtt is None
