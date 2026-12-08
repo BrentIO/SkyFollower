@@ -68,8 +68,9 @@ jobs:
 
   discover-images:
     needs: validate-version
-    # Every component with a Dockerfile is built and published — the matrix
-    # below is generated from the repo tree, not hardcoded. A new data
+    # Every component with a Dockerfile is built and published, unless its
+    # directory holds a DISABLED file — the matrix below is generated from
+    # the repo tree, not hardcoded. A new data
     # runner needs no workflow change (runners/* is wildcard-matched
     # below); any other new top-level component (e.g. management-ui) needs
     # one new line in the case statement mapping its directory to an image
@@ -88,6 +89,10 @@ jobs:
           while IFS= read -r -d '' dockerfile; do
             dockerfile="${dockerfile#./}"
             dir="$(dirname "$dockerfile")"
+            if [[ -f "$dir/DISABLED" ]]; then
+              echo "Skipping disabled component: $dir" >&2
+              continue
+            fi
             case "$dir" in
               receiver) name="receiver" ;;
               message-processor) name="message-processor" ;;

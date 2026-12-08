@@ -429,7 +429,7 @@ sources:
     url: "https://www.aviation.govt.nz/assets/aircraft/aircraft-register/Aircraft-Register-for-website-.csv"
     format: csv
     cadence: weekly_wednesday
-    notes: "UTF-8 with BOM; single-file CSV; ~4,000 rows; Owner Address is free-text parsed into address components; 151 rows have blank Owner Address (all 'Private Owner')"
+    notes: "UTF-8 with BOM; single-file CSV; ~4,000 rows; Owner Address is free-text parsed into address components; 151 rows have blank Owner Address (all 'Private Owner'). Runner disabled: the download is behind a human-verification challenge"
     files:
       - name: Aircraft-Register-for-website-.csv
         format: csv
