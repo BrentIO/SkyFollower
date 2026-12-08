@@ -13,7 +13,7 @@ from shared.fallback_queue import (
     DRAIN_PROGRESSED,
     DRAIN_STOP,
     FallbackQueue,
-    _FifoLock,
+    FifoLock,
 )
 from shared.timing import FALLBACK_RETRY_BACKOFF_SECONDS
 
@@ -841,7 +841,7 @@ class TestDepthAndCompaction:
 
 class TestFifoLock:
     def test_a_waiter_goes_before_the_releasing_thread_reacquires(self):
-        lock = _FifoLock()
+        lock = FifoLock()
         order = []
 
         def _wait():

@@ -47,7 +47,7 @@ DRAIN_PROGRESSED = "progressed"  # one row published (or dead-lettered) and remo
 DRAIN_STOP = "stop"         # oldest row failed or is in its retry cooldown
 
 
-class _FifoLock:
+class FifoLock:
     """Lock granted in arrival order. threading.Lock lets a thread that
     releases and re-acquires in a loop starve the others."""
 
@@ -120,7 +120,7 @@ class FallbackQueue:
             self._conn.execute(f"ALTER TABLE {self._table} ADD COLUMN last_attempted_at REAL")
         self._conn.commit()
 
-        self._lock = _FifoLock()
+        self._lock = FifoLock()
         # Single-flight guard: `_lock` only covers each individual
         # SELECT/DELETE/UPDATE, so two overlapping drain() calls could each
         # select the same oldest row before either removes it. This lock

@@ -284,11 +284,14 @@ right now:
 The flag is **set** at startup if `queue.db` still holds rows from an
 earlier run, or the instant a message can't go straight out — the live
 queue is unexpectedly full, or a `basic_publish()` call fails — and is
-only **cleared** once the `rabbitmq` thread confirms, in the same
-pass, that both the live queue and `queue.db` are fully drained to zero.
-Clearing on anything short of a confirmed empty drain (e.g. "queue.db is
-merely small now") would let a fresh message publish ahead of a handful
-of older rows still waiting there.
+only **cleared** once the `rabbitmq` thread has emptied the live queue
+and `queue.db`. Some messages may still be on their way to disk at that
+point, so the `rabbitmq` thread first waits for the `overflow-writer` to
+finish its current batch and holds it there. If `queue.db` is still
+empty, the unsaved messages are moved straight to the live queue, in
+order, and the flag is cleared. If the batch just saved left rows behind,
+or there are more unsaved messages than the live queue can hold, the flag
+stays set and draining continues.
 
 This is what prevents a backlog from being leapfrogged: once the flag is
 set, the live queue can never be topped up with content newer than
