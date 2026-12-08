@@ -26,6 +26,14 @@ note over Src, ReceiverDB
     let freshly-arriving live messages leapfrog an older on-disk backlog.
 end note
 
+== Startup ==
+
+Rmq -> ReceiverDB++ : **Check for rows left by an earlier run**\n""SELECT 1 FROM queue LIMIT 1""
+ReceiverDB --> Rmq-- : Row or nothing
+opt a row exists
+    Rmq -> Rmq : **Set backlogged**\n""backlogged = True""
+end
+
 == Source thread — never blocks on RabbitMQ, never writes to disk ==
 
 loop For each parsed message

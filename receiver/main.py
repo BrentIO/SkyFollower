@@ -337,6 +337,9 @@ class Receiver:
         # threading.Event, not a bool, so is_set()/set()/clear() need no
         # additional locking from either the source or rabbitmq threads.
         self._backlogged = threading.Event()
+        # Rows left by a previous run must go out before anything newer.
+        if not self._fallback.is_empty():
+            self._backlogged.set()
         # Informational only -- age of the last message actually
         # published, refreshed on each publish (live or backlog); exposed
         # via telemetry.

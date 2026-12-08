@@ -281,9 +281,10 @@ right now:
   that a sustained outage does not normally reach, not the steady state
   it settles into.
 
-The flag is **set** the instant a message can't go straight out — the
-live queue is unexpectedly full, or a `basic_publish()` call fails — and
-is only **cleared** once the `rabbitmq` thread confirms, in the same
+The flag is **set** at startup if `queue.db` still holds rows from an
+earlier run, or the instant a message can't go straight out — the live
+queue is unexpectedly full, or a `basic_publish()` call fails — and is
+only **cleared** once the `rabbitmq` thread confirms, in the same
 pass, that both the live queue and `queue.db` are fully drained to zero.
 Clearing on anything short of a confirmed empty drain (e.g. "queue.db is
 merely small now") would let a fresh message publish ahead of a handful

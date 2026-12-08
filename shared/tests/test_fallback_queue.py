@@ -23,6 +23,13 @@ def _make_queue(tmp_dir: str, **kwargs) -> FallbackQueue:
 
 
 class TestPutAndDepth:
+    def test_is_empty(self):
+        with tempfile.TemporaryDirectory() as d:
+            q = FallbackQueue(os.path.join(d, "q.db"))
+            assert q.is_empty()
+            q.put("a")
+            assert not q.is_empty()
+
     def test_put_increases_depth(self):
         with tempfile.TemporaryDirectory() as td:
             q = _make_queue(td)

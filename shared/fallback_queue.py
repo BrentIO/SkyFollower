@@ -351,6 +351,10 @@ class FallbackQueue:
 
         threading.Thread(target=_run, daemon=True, name="fallback-drain").start()
 
+    def is_empty(self) -> bool:
+        with self._lock:
+            return self._conn.execute(f"SELECT 1 FROM {self._table} LIMIT 1").fetchone() is None
+
     def depth(self) -> int:
         # Rows are only removed oldest-first, so ids are contiguous and this
         # avoids a COUNT(*) scan that takes many seconds on a large queue.
