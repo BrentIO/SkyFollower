@@ -2,5 +2,5 @@ paho-mqtt==2.2.0
 requests==2.34.2
 pdfplumber==0.11.11
 beautifulsoup4==4.15.0
-lxml==6.2.0
+lxml==6.2.1
 redis==8.2.0
