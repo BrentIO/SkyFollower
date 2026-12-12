@@ -257,6 +257,8 @@ Declining falls through to entering those values by hand. See
 | `MAP_CENTER_LATITUDE` | ❌ | — |
 | `MAP_CENTER_LONGITUDE` | ❌ | — |
 | `MAP_MANAGEMENT_UI_URL` | ❌ | — |
+| `MAP_MANAGEMENT_UI_CA_BUNDLE` | ❌ | — |
+| `MAP_MANAGEMENT_UI_INSECURE_TLS` | ❌ | — |
 | `MQTT_HOST` | ❌ | — |
 | `MQTT_PORT` | ❌ | `1883` |
 | `MQTT_USERNAME` | ❌ | — |
@@ -284,7 +286,14 @@ management UI (for example `https://10.0.0.5:18443`); when set, the map's
 controls show a Management UI button below Settings that opens it in a new
 tab, and an invalid value fails startup. `scripts/install.sh` fills it in
 automatically when `management-ui` is installed in the same run, and asks for
-it otherwise.
+it otherwise. The same URL is where the map fetches METAR weather from, so
+without it the METAR layer is empty. `MAP_MANAGEMENT_UI_CA_BUNDLE` is the
+path, inside the map container, of a CA bundle that trusts the management UI's
+self-signed certificate (`./data/map/trust` is mounted at `/app/trust`);
+`MAP_MANAGEMENT_UI_INSECURE_TLS=true` skips verification instead and logs a
+warning. The installer asks for them only when a URL is set, and trusts the
+management UI's certificate automatically when both roles are installed in the
+same run.
 
 **Migration note:** these were named `MAP_HOME_LATITUDE`/`MAP_HOME_LONGITUDE`
 before this rename. There is no dual-read period -- the old names are no

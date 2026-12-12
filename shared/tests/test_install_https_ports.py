@@ -216,6 +216,15 @@ class TestMapManagementUiUrl:
         block = _extract_function("collect_map_env")
         assert 'prompt_string MAP_MANAGEMENT_UI_URL "Management UI URL (blank to hide the Management UI button)" "$(existing_env_value "$env_file" MAP_MANAGEMENT_UI_URL)" 0' in block
 
+    def test_tls_trust_prompts_only_when_url_set_and_are_written(self):
+        block = _extract_function("collect_map_env")
+        assert 'if [ -n "$MAP_MANAGEMENT_UI_URL" ]; then' in block
+        assert 'prompt_string MAP_MANAGEMENT_UI_CA_BUNDLE' in block
+        assert 'prompt_string MAP_MANAGEMENT_UI_INSECURE_TLS' in block
+        assert "MAP_MANAGEMENT_UI_CA_BUNDLE=${MAP_MANAGEMENT_UI_CA_BUNDLE}" in block
+        assert "MAP_MANAGEMENT_UI_INSECURE_TLS=${MAP_MANAGEMENT_UI_INSECURE_TLS}" in block
+        assert "existing_env_value \"$env_file\" MAP_MANAGEMENT_UI_CA_BUNDLE" in block
+
     def test_written_to_env_with_comment(self):
         block = _extract_function("collect_map_env")
         assert "MAP_MANAGEMENT_UI_URL=${MAP_MANAGEMENT_UI_URL}" in block

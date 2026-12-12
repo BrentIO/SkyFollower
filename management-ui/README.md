@@ -233,7 +233,12 @@ component library, to keep dependencies minimal for ARM builds.
   search writes `?search=<query>` back to the address bar, so the URL is
   always shareable and Back/Forward step through searches. nginx's
   `try_files $uri /index.html` fallback is an internal redirect, so the
-  query string reaches the app intact.
+  query string reaches the app intact. An airport result also shows its
+  current METAR (the flight-category badge sits beside the airport code; decoded rows and raw text below) when the
+  lookup response carries one, or a `METAR unavailable` box when it doesn't;
+  the report age is computed at render time, so it refreshes on each search
+  or re-render rather than on a timer. Formatting lives in `lib/metar.ts`,
+  rendering in `components/MetarSection.tsx`.
 
 Client-side validation (`validateRule`/`validateCondition` in `RuleForm.tsx`)
 mirrors `message-processor/rules_engine.py`'s per-type checks as a fast-fail
