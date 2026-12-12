@@ -18,14 +18,14 @@ describe("MetarSection", () => {
   it("shows an info box when there is no report", () => {
     const out = html(undefined);
     expect(out).toContain("METAR unavailable");
-    expect(out).not.toContain("Raw METAR");
+    expect(out).not.toContain("<pre");
   });
 
   it("shows decoded rows, age and raw text", () => {
     const out = html(report);
     expect(out).toContain("12 min ago (17:48 UTC)");
     expect(out).toContain("060° at 12 kt");
-    expect(out).toContain("Raw METAR");
+    expect(out).not.toContain("Raw METAR");
     expect(out).toContain("KMCI 261748Z 06012KT 10SM");
   });
 

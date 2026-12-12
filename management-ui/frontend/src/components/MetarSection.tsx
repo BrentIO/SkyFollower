@@ -31,10 +31,7 @@ export function MetarSection({ metar, nowMs }: { metar?: MetarReport; nowMs: num
           </div>
         ))}
       </dl>
-      <div>
-        <div className="text-sm font-semibold text-slate-500 dark:text-slate-400">Raw METAR</div>
-        <pre className="whitespace-pre-wrap break-words font-mono text-sm text-slate-700 dark:text-slate-300">{metar.raw}</pre>
-      </div>
+      <pre className="whitespace-pre-wrap break-words font-mono text-sm text-slate-700 dark:text-slate-300">{metar.raw}</pre>
     </div>
   );
 }
