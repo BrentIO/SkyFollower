@@ -67,10 +67,11 @@ rather than durations omit the `_SECONDS` suffix
 | `METAR_POLL_INTERVAL_SECONDS` | 900 s (15 min) | How often the `us-noaa-awc-metar` runner downloads the METAR cache. |
 | `METAR_FETCH_TIMEOUT_SECONDS` | 30 s | Deadline on that download. |
 | `METAR_TTL_SECONDS` | 5 400 s (90 min) | TTL on each `metar:{icao}` key and on the `metar:stations` geo index. Import-time assertion: more than two poll intervals. |
-| `MAP_METAR_POLL_INTERVAL_SECONDS` | 900 s (15 min) | How often the map service downloads the METAR cache. |
-| `MAP_METAR_STATION_REFRESH_INTERVAL_SECONDS` | 86 400 s (1 day) | How often it re-downloads the station name cache. |
-| `MAP_METAR_FETCH_TIMEOUT_SECONDS` | 30 s | Deadline on each of those downloads. |
-| `MAP_METAR_REPORT_MAX_AGE_SECONDS` | 5 400 s (90 min) | A report observed longer ago than this is not shown; also the TTL on `map:metar:reports`. Import-time assertion: more than two poll intervals. |
+| `MAP_METAR_CACHE_TTL_SECONDS` | 120 s (2 min) | How long the map service reuses one management UI METAR response. |
+| `MAP_METAR_STALE_SERVE_AGE_SECONDS` | 900 s (15 min) | How long it keeps serving the last good response when the management UI fails. |
+| `MAP_METAR_FAILURE_RETRY_DELAY_SECONDS` | 30 s | Delay before it asks the management UI again after a failure. |
+| `MAP_METAR_FETCH_TIMEOUT_SECONDS` | 10 s | Deadline on each request to the management UI. |
+| `MAP_METAR_REPORT_MAX_AGE_SECONDS` | 5 400 s (90 min) | A report observed longer ago than this is not shown by the map frontend. Import-time assertion: more than two METAR poll intervals. |
 | `UK_CAA_SEARCH_INTERVAL_SECONDS` | 604 800 s (7 days) | How often the `uk-caa-registry` search job is due. |
 | `UK_CAA_DETAILS_REFRESH_INTERVAL_SECONDS` | 2 419 200 s (28 days) | How long after a details fetch an aircraft is due again. |
 | `UK_CAA_DETAILS_RETRY_BACKOFF_SECONDS` | 86 400 s (1 day) | Delay before retrying a failed details request. |

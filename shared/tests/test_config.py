@@ -672,6 +672,20 @@ class TestBlockHelpers:
         cfg = map_config(ConfigLoader({"MAP_LISTEN_PORT": "30500", "MAP_MANAGEMENT_UI_URL": "  "}))
         assert cfg["map_management_ui_url"] is None
 
+    def test_map_config_management_ui_tls_defaults(self):
+        cfg = map_config(ConfigLoader({"MAP_LISTEN_PORT": "30500"}))
+        assert cfg["map_management_ui_ca_bundle"] is None
+        assert cfg["map_management_ui_insecure_tls"] is False
+
+    def test_map_config_reads_management_ui_tls_settings(self):
+        cfg = map_config(ConfigLoader({
+            "MAP_LISTEN_PORT": "30500",
+            "MAP_MANAGEMENT_UI_CA_BUNDLE": "/app/trust/ca.pem",
+            "MAP_MANAGEMENT_UI_INSECURE_TLS": "true",
+        }))
+        assert cfg["map_management_ui_ca_bundle"] == "/app/trust/ca.pem"
+        assert cfg["map_management_ui_insecure_tls"] is True
+
     @pytest.mark.parametrize("value", ["10.0.0.5:18443", "ftp://host", "https://", "not a url"])
     def test_map_config_rejects_invalid_management_ui_url(self, value, monkeypatch):
         monkeypatch.setenv("MAP_LISTEN_PORT", "30500")
