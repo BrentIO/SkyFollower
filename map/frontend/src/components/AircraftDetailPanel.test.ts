@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BADGE_BASE, BADGE_CLASSES, LOOKUP_BUTTON, PILL, PILL_GREEN, PILL_RED, SQUAWK_EMERGENCY_TEXT, TAG_PILL } from "./AircraftDetailPanel";
 // Vite's `?raw` suffix -- the action row is built from four adjacent
+import { managementUiLookupUrl } from "../lib/managementUiLink";
 // <ActionButton> JSX call sites, easiest to check for order/props by
 // reading the source text rather than rendering (no jsdom in this project).
 import panelSource from "./AircraftDetailPanel.tsx?raw";
@@ -185,5 +186,21 @@ describe("ident lookup button", () => {
     expect(LOOKUP_BUTTON).toContain("cursor-pointer");
     expect(LOOKUP_BUTTON).toContain("text-inherit");
     expect(LOOKUP_BUTTON).not.toMatch(/underline|hover:|text-(blue|sky|indigo)/);
+  });
+});
+
+describe("icao hex lookup button", () => {
+  it("renders the hex as a plain button only when a lookup URL exists", () => {
+    expect(panelSource).toContain("managementUiLookupUrl(managementUiUrl, data.icaoHex)");
+    expect(panelSource).toContain("hexLookupUrl != null ? (");
+  });
+
+  it("opens the hex lookup URL in a new tab with noopener,noreferrer", () => {
+    expect(panelSource).toContain('window.open(hexLookupUrl, "_blank", "noopener,noreferrer")');
+  });
+
+  it("builds /lookup?search=<hex> and is null when unconfigured", () => {
+    expect(managementUiLookupUrl("https://ui.example", "A8AE7F")).toBe("https://ui.example/lookup?search=A8AE7F");
+    expect(managementUiLookupUrl(null, "A8AE7F")).toBeNull();
   });
 });
