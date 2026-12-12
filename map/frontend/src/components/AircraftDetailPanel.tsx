@@ -5,6 +5,7 @@ import { buildAircraftDetail, type AircraftDetailData, type AirportBlockData } f
 import type { CenterPoint } from "../lib/config";
 import { countryFlag } from "../lib/countryFlag";
 import { MAX_LABEL_Z_INDEX } from "../lib/labelStackOrder";
+import { managementUiLookupUrl } from "../lib/managementUiLink";
 import { formatRelativeTime, relativeTimeTickIntervalMs } from "../lib/relativeTime";
 import { IconButton } from "./IconButton";
 
@@ -33,6 +34,9 @@ export const SQUAWK_EMERGENCY_TEXT = "text-red-800 dark:text-red-200";
 export const TAG_PILL =
   "rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-300";
 
+// Inherits all text styling so the ident never reads as a hyperlink.
+export const LOOKUP_BUTTON = "m-0 cursor-pointer border-0 bg-transparent p-0 text-left font-[inherit] text-[length:inherit] leading-[inherit] text-inherit";
+
 // Exported so components/SettingsPanel.tsx can reuse the exact same
 // headed-section/divider look rather than a second, driftable copy.
 export const SECTION_BAR =
@@ -59,6 +63,7 @@ export interface AircraftDetailPanelProps {
   onToggleFollow: () => void;
   tracePointsActive: boolean;
   onToggleTracePoints: () => void;
+  managementUiUrl: string | null;
 }
 
 // Persistent left-docked side panel for the single currently-selected
@@ -79,6 +84,7 @@ export function AircraftDetailPanel({
   onToggleFollow,
   tracePointsActive,
   onToggleTracePoints,
+  managementUiUrl,
 }: AircraftDetailPanelProps) {
   const data = useMemo(() => buildAircraftDetail(aircraft, center), [aircraft, center]);
   const [collapsed, setCollapsed] = useState(false);
@@ -106,6 +112,7 @@ export function AircraftDetailPanel({
 
   const flag = data.countryCode != null ? countryFlag(data.countryCode) : null;
   const hasHeaderSubline = data.registration != null || data.icaoHex != null;
+  const lookupUrl = data.title != null ? managementUiLookupUrl(managementUiUrl, data.title) : null;
   const hasBadges = data.military || data.specialLivery != null;
 
   return (
@@ -118,7 +125,17 @@ export function AircraftDetailPanel({
     >
       <div className="flex items-start justify-between gap-3 p-3">
         <div className="min-w-0">
-          {data.title != null && <div className="text-xl leading-tight font-bold">{data.title}</div>}
+          {data.title != null && (
+            <div className="text-xl leading-tight font-bold">
+              {lookupUrl != null ? (
+                <button type="button" className={LOOKUP_BUTTON} onClick={() => window.open(lookupUrl, "_blank", "noopener,noreferrer")}>
+                  {data.title}
+                </button>
+              ) : (
+                data.title
+              )}
+            </div>
+          )}
           {hasHeaderSubline && (
             <div className="mt-1 flex flex-wrap items-baseline gap-2">
               {data.registration != null && <span className="text-sm">{data.registration}</span>}
