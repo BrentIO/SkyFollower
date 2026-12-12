@@ -1435,8 +1435,7 @@ _KM_PER_NM = 1.852
 
 
 def _metar_get(icao_code: str) -> Optional[dict]:
-    raw = _redis_get(metar_key(icao_code))
-    return json.loads(raw) if raw else None
+    return _redis_json_get(metar_key(icao_code))
 
 
 @app.get(

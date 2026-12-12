@@ -1286,7 +1286,7 @@ class TestOperatorLookup:
 
 
 def _seed_metar(fake_redis, icao, lon, lat, with_airport=True, **fields):
-    fake_redis.geoadd("metar:geo", (lon, lat, icao))
+    fake_redis.geoadd("metar:stations", (lon, lat, icao))
     fake_redis.store[f"metar:{icao}"] = json.dumps(
         {"station_id": icao, "lat": lat, "lon": lon, "flight_category": "VFR", "raw": f"{icao} RAW", **fields}
     )

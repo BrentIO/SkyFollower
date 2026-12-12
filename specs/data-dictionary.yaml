@@ -4189,7 +4189,7 @@ records:
   metar_station:
     description: >
       Current METAR report per station, written by the us-noaa-awc-metar
-      runner (90-minute TTL; stations are also in the metar:geo geo index).
+      runner (90-minute TTL; stations are also in the metar:stations geo index).
       GET /api/metar returns each report under `metar`, merged with its
       airport record (icao_code, iata_code, name, city, region, country, ...)
       plus `distance_nm` from the query point, nearest first; a station with
