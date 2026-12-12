@@ -4,6 +4,8 @@ from shared.redis_keys import (
     AIRCRAFT_MICTRONICS_SEARCH_INDEX,
     AIRCRAFT_REGISTRY_SEARCH_INDEX,
     airport_key,
+    metar_key,
+    METAR_GEO_KEY,
     aircraft_mictronics_key,
     aircraft_registry_key,
     aircraft_type_key,
@@ -54,6 +56,10 @@ class TestEnrichmentKeys:
 
     def test_airport_key(self):
         assert airport_key("katl") == "airport:KATL"
+
+    def test_metar_keys(self):
+        assert metar_key("katl") == "metar:KATL"
+        assert METAR_GEO_KEY == "metar:stations"
         assert airport_key("KATL") == "airport:KATL"
 
 

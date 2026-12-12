@@ -60,6 +60,7 @@ compose up -d`. Get the relevant file(s) onto each host and write its
 | `us-faa-registry` runner | Imports US FAA detailed registration data into Redis | — |
 | `ca-transport-canada-registry` runner | Imports Transport Canada detailed registration data into Redis | — |
 | `ourairports` runner | Imports airport metadata into Redis | — |
+| `us-noaa-awc-metar` runner | Imports current METAR weather reports into Redis every 15 minutes | — |
 
 ...plus the two other global runners (`vrs-standing-data`, `airportwebcams-special-liveries`) and the country-specific registration runners — see [Data Runners](/runners/) for the full list.
 
