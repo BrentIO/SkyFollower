@@ -353,11 +353,8 @@ function AirportResultView({ data }: { data: AirportRecord }) {
         {iataCode && <Mono>{iataCode}</Mono>}
         {data.metar && <FlightCategoryBadge category={data.metar.flight_category} />}
       </div>
-      {name && (
-        <div className="text-sm text-slate-900 dark:text-slate-100">
-          {name} {phonic && <span className="italic">"{phonic}"</span>}
-        </div>
-      )}
+      {name && <div className="text-sm text-slate-900 dark:text-slate-100">{name}</div>}
+      {phonic && <div className="text-sm italic text-slate-900 dark:text-slate-100">"{phonic}"</div>}
       {locLine && <div className="text-sm text-slate-500 dark:text-slate-400">{locLine}</div>}
       <div className="mt-2">
         <MetarSection metar={data.metar} nowMs={Date.now()} />
