@@ -4096,7 +4096,7 @@ records:
     fields:
       icao_code:
         type: string
-        description: "ICAO 4-character airport code, or the airport's own 3-character local code (e.g. 2J9) where it has no ICAO code; primary key. A 3-character code that equals another airport's IATA code is reached by that IATA code first in the lookup API"
+        description: "Airport identifier, the OurAirports ident; primary key. A true ICAO code only when it is four letters (e.g. KATL); otherwise an FAA local code or a weather-service station name such as 2J9 or K4A6, which contain digits and are not ICAO codes. The field name is historical. A 3-character code that equals another airport's IATA code is reached by that IATA code first in the lookup API"
         persisted: true
         sources:
           - source: ourairports
