@@ -262,13 +262,15 @@ METAR_FETCH_TIMEOUT_SECONDS = 30
 # TTL on each metar:{icao} key and on the geo index of reporting stations.
 METAR_TTL_SECONDS = 5400
 
-# How often the map service downloads the METAR cache, and the station name
-# cache.
-MAP_METAR_POLL_INTERVAL_SECONDS = METAR_POLL_INTERVAL_SECONDS
-MAP_METAR_STATION_REFRESH_INTERVAL_SECONDS = 86400
+# How long the map service reuses one management UI METAR response, how long
+# it keeps serving the last good one when the management UI fails, and how
+# long it waits before retrying after a failure.
+MAP_METAR_CACHE_TTL_SECONDS = 120
+MAP_METAR_STALE_SERVE_AGE_SECONDS = METAR_POLL_INTERVAL_SECONDS
+MAP_METAR_FAILURE_RETRY_DELAY_SECONDS = 30
 
-# Deadline on each of those downloads.
-MAP_METAR_FETCH_TIMEOUT_SECONDS = METAR_FETCH_TIMEOUT_SECONDS
+# Deadline on each request to the management UI.
+MAP_METAR_FETCH_TIMEOUT_SECONDS = 10
 
 # A report observed longer ago than this is not shown. The frontend reads it
 # from GET /api/metar.
@@ -321,7 +323,7 @@ assert METAR_TTL_SECONDS > 2 * METAR_POLL_INTERVAL_SECONDS, (
     "METAR_TTL_SECONDS must tolerate a missed METAR download"
 )
 
-assert MAP_METAR_REPORT_MAX_AGE_SECONDS > 2 * MAP_METAR_POLL_INTERVAL_SECONDS, (
+assert MAP_METAR_REPORT_MAX_AGE_SECONDS > 2 * METAR_POLL_INTERVAL_SECONDS, (
     "MAP_METAR_REPORT_MAX_AGE_SECONDS must tolerate a missed METAR download"
 )
 

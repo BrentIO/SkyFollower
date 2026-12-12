@@ -74,6 +74,12 @@ services:
       # Optional -- full http(s):// URL of the management UI. When set, the
       # frontend shows a button that opens it in a new tab; blank hides it.
       MAP_MANAGEMENT_UI_URL: ${MAP_MANAGEMENT_UI_URL:-}
+      # Optional -- how to trust the management UI's certificate when the map
+      # fetches METAR from it: a CA bundle path inside the container (the
+      # ./data/map/trust mount below), or an explicit opt-in to skip
+      # verification. Both blank uses the system trust store.
+      MAP_MANAGEMENT_UI_CA_BUNDLE: ${MAP_MANAGEMENT_UI_CA_BUNDLE:-}
+      MAP_MANAGEMENT_UI_INSECURE_TLS: ${MAP_MANAGEMENT_UI_INSECURE_TLS:-}
       # Optional -- leave MQTT_HOST blank to disable MQTT entirely. When
       # set, this service publishes a minimal Home Assistant presence
       # (discovery + running version + start time) and nothing else; it
@@ -91,6 +97,9 @@ services:
       # `_uvicorn_tls_kwargs()` checks for; absent entirely (e.g. `map` run
       # standalone outside the installer flow) degrades to plain HTTP.
       - ./data/map/tls:/app/tls:ro
+      # Optional CA bundle for MAP_MANAGEMENT_UI_CA_BUNDLE (e.g.
+      # /app/trust/management-ui-ca.pem).
+      - ./data/map/trust:/app/trust:ro
       # Daily reception range-outline snapshots
       # (./data/map/range-outline/{YYYY-MM-DD}.json). Host-persisted so the
       # 30-day history and the in-progress day survive a container
