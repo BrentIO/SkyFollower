@@ -997,16 +997,16 @@ sources:
     url: "https://davidmegginson.github.io/ourairports-data/airports.csv"
     format: csv
     cadence: weekly_monday
-    notes: "an airport whose ident is not four letters is keyed by its local_code when usable (K4A6 is airport:4A6, lowest ident keeping a contested code), and its ident, icao_code and gps_code are written as plain-string airport_alias:{code} keys holding the canonical identifier, with the same TTL, none shadowing an airport key;  ICAO codes and 3-character local codes such as 2J9 (other-length idents dropped); a 3-character record keeps its ident as icao_code and has an iata_code only when OurAirports gives it one; stored as Redis JSON via JSON.SET in airport:{icao_code} keys; RediSearch index idx:airport on icao_code and iata_code TagFields; phonic name computed algorithmically from name + municipality fields with optional host-provided phonic_overrides.json override file; iata_code omitted if blank; latitude/longitude stored as floats; iso_region/iso_country are resolved to display names via a {code: name} join against regions.csv/countries.csv (falling back to the raw code on no match, e.g. unassigned placeholders like US-U-A), with the raw codes retained separately as region_code/country_code"
+    notes: "Each airport is keyed by its canonical identifier (see records.airport icao_code); airports with no usable identifier are dropped; the ident (3 or 4 characters), icao_code, gps_code and local_code values that differ from the key are written as plain-string airport_alias:{code} keys holding the key, with the same TTL, none shadowing an airport key; stored as Redis JSON via JSON.SET in airport:{icao_code} keys; RediSearch index idx:airport on icao_code and iata_code TagFields; phonic name computed algorithmically from name + municipality fields with optional host-provided phonic_overrides.json override file; iata_code omitted if blank; latitude/longitude stored as floats; iso_region/iso_country are resolved to display names via a {code: name} join against regions.csv/countries.csv (falling back to the raw code on no match, e.g. unassigned placeholders like US-U-A), with the raw codes retained separately as region_code/country_code"
     files:
       - name: airports.csv
         format: csv
         columns:
-          ident:          airport ident, 3 or 4 characters (other lengths dropped); the key when exactly four letters or when no usable local_code exists
+          ident:          airport ident; the key when exactly four letters, else the last-resort key when 3 or 4 characters (placeholder idents such as AU-0539 are never keys or aliases)
           iata_code:      IATA 3-character airport code (omitted from record if blank)
-          icao_code:      ICAO code when it differs from the canonical identifier; written as an airport_alias key, not stored on the airport record
-          gps_code:       GPS code when it differs from the canonical identifier; written as an airport_alias key, not stored on the airport record
-          local_code:     FAA local code; the key of an airport whose ident is not four letters, when it differs from ident and is not already taken
+          icao_code:      the key when four letters and ident is not; otherwise an airport_alias; not stored on the airport record under its own name
+          gps_code:       the key when four letters and neither ident nor icao_code supplies one; otherwise an airport_alias
+          local_code:     FAA local code; the key when no four-letter code is available and it differs from ident, otherwise an airport_alias
           name:           official airport name
           municipality:   city/municipality name (stored as city)
           iso_region:     ISO 3166-2 subdivision code (e.g. AU-QLD; stored verbatim as region_code, and joined against regions.csv to produce region)
@@ -4096,7 +4096,7 @@ records:
     fields:
       icao_code:
         type: string
-        description: "Airport identifier, primary key: a four-letter code (e.g. KATL) or an FAA local code (e.g. 2J9, 4A6). It is the OurAirports ident when that is exactly four letters [A-Z]; otherwise the local_code when non-empty, different from the ident and not already another airport's key; otherwise the ident. A 3-character code that equals another airport's IATA code is reached by that IATA code first in the lookup API"
+        description: "Airport identifier, primary key: a four-letter code (e.g. KATL) or an FAA local code (e.g. 2J9, 4A6). The first of these not already another airport's key: the ident when exactly four letters [A-Z]; icao_code when four letters; gps_code when four letters; local_code when non-empty and different from the ident; the ident when 3 or 4 characters. An airport with none is not stored. A 3-character code that equals another airport's IATA code is reached by that IATA code first in the lookup API"
         persisted: true
         sources:
           - source: ourairports
@@ -4219,14 +4219,14 @@ records:
   airport_alias:
     description: >
       Alternate code for an airport, written by the ourairports runner: the
-      OurAirports ident of an airport stored under its local code (K4A6 for
-      the airport keyed 4A6), and every non-empty icao_code or gps_code that
-      differs from the airport's identifier (PFZK for the airport keyed Z13).
-      A plain string holding the airport's identifier, in a separate key
-      prefix so idx:airport never indexes it. A code that is itself an
-      airport key is not aliased; on a duplicate claim the first wins, ident
-      aliases first. Used by the airport lookup API and by the
-      us-noaa-awc-metar runner when it normalizes station ids.
+      3- or 4-character OurAirports ident and every icao_code, gps_code and
+      local_code value that differs from the airport's key (K4A6 for the
+      airport keyed 4A6, Z13 for the airport keyed PFZK). A plain string
+      holding the airport's identifier, in a separate key prefix so
+      idx:airport never indexes it. A placeholder ident is never aliased and
+      a code that is itself an airport key is not aliased; on a duplicate
+      claim the first wins, ident aliases first. Used by the airport lookup
+      API and by the us-noaa-awc-metar runner when it normalizes station ids.
     storage: Redis
     redis_key: "airport_alias:{code}"
     fields:

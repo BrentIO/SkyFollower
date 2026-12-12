@@ -165,33 +165,52 @@ def download_csv(url: str) -> str:
 # ---------------------------------------------------------------------------
 
 def is_valid_icao(ident: str) -> bool:
-    """Return True for a 3- or 4-character ident."""
+    """Return True for a 3- or 4-character code."""
     return len(ident.strip()) in (3, 4)
 
 
 _FOUR_LETTERS = re.compile(r"^[A-Z]{4}$")
 
 
+def _code(row: dict, column: str) -> str:
+    return row.get(column, "").strip().upper()
+
+
 def _canonical_identifiers(rows: dict) -> tuple[dict, int]:
-    """Map each ident to the key its airport is stored under. Four letters
-    keep their ident; otherwise a local_code that differs from the ident and
-    is neither another airport's ident nor an already-assigned key replaces
-    it, the lowest ident winning a contested code. Returns (mapping, number of
-    contested local codes)."""
+    """Map each ident to the key its airport is stored under, or omit it when
+    no valid key exists. Candidates in order: a four-letter ident, icao_code,
+    gps_code (four letters), local_code, then a 3- or 4-character ident; the
+    first not already another airport's key wins. Four-letter idents claim
+    first, the rest in sorted-ident order. Returns (mapping, number of
+    candidates skipped because the key was taken)."""
+    reserved = {i for i in rows if is_valid_icao(i)}
     canonical: dict[str, str] = {}
     keys: set[str] = set()
-    contested = 0
-    for ident in sorted(rows):
-        local = rows[ident].get("local_code", "").strip().upper()
-        if not _FOUR_LETTERS.match(ident) and local and local != ident and local not in rows:
-            if local in keys:
-                contested += 1
-            else:
-                canonical[ident] = local
-                keys.add(local)
-                continue
+    for ident in sorted(i for i in rows if _FOUR_LETTERS.match(i)):
         canonical[ident] = ident
         keys.add(ident)
+
+    contested = 0
+    for ident in sorted(rows):
+        if ident in canonical:
+            continue
+        row = rows[ident]
+        candidates = [
+            c for c in (
+                _code(row, "icao_code") if _FOUR_LETTERS.match(_code(row, "icao_code")) else "",
+                _code(row, "gps_code") if _FOUR_LETTERS.match(_code(row, "gps_code")) else "",
+                _code(row, "local_code") if _code(row, "local_code") != ident else "",
+            ) if c and c not in reserved
+        ]
+        if is_valid_icao(ident):
+            candidates.append(ident)
+        for candidate in candidates:
+            if candidate in keys:
+                contested += 1
+                continue
+            canonical[ident] = candidate
+            keys.add(candidate)
+            break
     return canonical, contested
 
 
@@ -223,15 +242,11 @@ def stage_data(
     conn = open_staging_db(db_path, _SCHEMA)
 
     rows = {}
-    skipped = 0
     for row in csv.DictReader(io.StringIO(csv_text)):
-        ident = row.get("ident", "").strip().upper()
-        if is_valid_icao(ident):
-            rows[ident] = row
-        else:
-            skipped += 1
+        rows[row.get("ident", "").strip().upper()] = row
 
     canonical, contested = _canonical_identifiers(rows)
+    skipped = len(rows) - len(canonical)
     taken = set(canonical.values())
 
     claims: dict[str, str] = {}
@@ -239,7 +254,7 @@ def stage_data(
 
     def claim(code: str, target: str) -> None:
         nonlocal duplicate_claims
-        if not code or code == target or code in taken:
+        if not is_valid_icao(code) or code == target or code in taken:
             return
         if code in claims:
             duplicate_claims += claims[code] != target
@@ -247,10 +262,11 @@ def stage_data(
             claims[code] = target
 
     for ident in sorted(canonical):
-        claim(ident, canonical[ident])
+        if is_valid_icao(ident):
+            claim(ident, canonical[ident])
     for ident in sorted(canonical):
-        for column in ("icao_code", "gps_code"):
-            claim(rows[ident].get(column, "").strip().upper(), canonical[ident])
+        for column in ("icao_code", "gps_code", "local_code"):
+            claim(_code(rows[ident], column), canonical[ident])
 
     cur = conn.cursor()
     for ident, key in sorted(canonical.items()):
@@ -288,7 +304,7 @@ def stage_data(
 
     conn.commit()
     logger.info(
-        "Staged %d airports (%d skipped for non-3/4-char ident, %d identifier collisions), "
+        "Staged %d airports (%d dropped with no valid identifier, %d identifier collisions), "
         "%d aliases (%d duplicate claims).",
         len(canonical), skipped, contested, len(claims), duplicate_claims,
     )
