@@ -538,26 +538,27 @@ class TestAliases:
         aliases = self._stage({"ident": "AB1", "icao_code": "PAAA", "gps_code": "PBBB", "iata_code": ""})
         assert aliases == {"PAAA": "AB1", "PBBB": "AB1"}
 
-    def test_local_code_aliases_to_ident(self):
-        aliases = self._stage(
-            {"id": "1", "ident": "K4A6", "gps_code": "K4A6", "icao_code": "K4A6", "local_code": "4A6", "iata_code": ""},
-            {"id": "2", "ident": "K4A6X", "local_code": "", "iata_code": ""},
-        )
-        assert aliases == {"4A6": "K4A6"}
+    def test_local_code_of_four_letter_ident_aliases_to_it(self):
+        aliases = self._stage({"ident": "KATL", "local_code": "ATL", "gps_code": "KATL", "iata_code": ""})
+        assert aliases == {"ATL": "KATL"}
 
-    def test_local_code_equal_to_ident_or_other_airport_ident_not_aliased(self):
+    def test_local_code_that_is_an_airport_key_not_aliased(self):
         aliases = self._stage(
             {"id": "1", "ident": "2J9", "local_code": "2J9", "iata_code": ""},
             {"id": "2", "ident": "KABC", "local_code": "2J9", "iata_code": ""},
         )
         assert aliases == {}
 
+    def test_rekeyed_airport_local_code_is_its_key_not_an_alias(self):
+        aliases = self._stage({"ident": "K4A6", "local_code": "4A6", "gps_code": "K4A6", "iata_code": ""})
+        assert aliases == {"K4A6": "4A6"}
+
     def test_local_code_duplicate_claim_lowest_ident_wins(self):
         rows = [
-            {"id": "1", "ident": "KZB2", "local_code": "ZZ9", "iata_code": ""},
-            {"id": "2", "ident": "KZA1", "gps_code": "ZZ9", "iata_code": ""},
+            {"id": "1", "ident": "KZBB", "local_code": "ZZ9", "iata_code": ""},
+            {"id": "2", "ident": "KZAA", "gps_code": "ZZ9", "iata_code": ""},
         ]
-        assert self._stage(*rows) == {"ZZ9": "KZA1"}
+        assert self._stage(*rows) == {"ZZ9": "KZAA"}
 
     def test_code_equal_to_ident_or_real_airport_not_aliased(self):
         aliases = self._stage(
@@ -573,6 +574,55 @@ class TestAliases:
         ]
         assert self._stage(*rows) == {"PXXX": "ZA1"}
         assert self._stage(*reversed(rows)) == {"PXXX": "ZA1"}
+
+    def _staged(self, *rows):
+        tmp = tempfile.mkdtemp()
+        conn = stage_data(_make_csv(*rows), os.path.join(tmp, "s.db"))
+        airports = {r["icao_code"]: r["name"] for r in conn.execute("SELECT icao_code, name FROM airports")}
+        aliases = {r["alias"]: r["ident"] for r in conn.execute("SELECT alias, ident FROM airport_aliases")}
+        return airports, aliases
+
+    def test_local_code_becomes_key_and_ident_is_alias(self):
+        airports, aliases = self._staged(
+            {"id": "1", "ident": "K4A6", "name": "Scottsboro", "local_code": "4A6", "gps_code": "K4A6", "iata_code": ""},
+            {"id": "2", "ident": "K00C", "name": "Other", "local_code": "00C", "gps_code": "K00C", "iata_code": ""},
+        )
+        assert set(airports) == {"4A6", "00C"}
+        assert aliases == {"K4A6": "4A6", "K00C": "00C"}
+
+    def test_four_letter_ident_never_rekeyed(self):
+        airports, aliases = self._staged({"ident": "KATL", "local_code": "ATL", "gps_code": "KATL", "iata_code": ""})
+        assert set(airports) == {"KATL"} and aliases == {"ATL": "KATL"}
+
+    def test_ident_without_local_code_keeps_key(self):
+        airports, _ = self._staged(
+            {"id": "1", "ident": "2J9", "iata_code": ""},
+            {"id": "2", "ident": "00AA", "iata_code": ""},
+        )
+        assert set(airports) == {"2J9", "00AA"}
+
+    def test_gps_alias_points_at_canonical_key(self):
+        _, aliases = self._staged({"ident": "Z13", "local_code": "Z13", "gps_code": "PFZK", "iata_code": ""})
+        assert aliases == {"PFZK": "Z13"}
+        _, aliases = self._staged({"ident": "K4A6", "local_code": "4A6", "gps_code": "KXXX", "iata_code": ""})
+        assert aliases == {"K4A6": "4A6", "KXXX": "4A6"}
+
+    def test_local_code_collision_lowest_ident_wins(self):
+        rows = [
+            {"id": "1", "ident": "K4A6", "name": "First", "local_code": "4A6", "iata_code": ""},
+            {"id": "2", "ident": "X4A6", "name": "Second", "local_code": "4A6", "iata_code": ""},
+        ]
+        for order in (rows, rows[::-1]):
+            airports, aliases = self._staged(*order)
+            assert airports == {"4A6": "First", "X4A6": "Second"}
+            assert aliases == {"K4A6": "4A6"}
+
+    def test_local_code_equal_to_another_ident_not_used(self):
+        airports, _ = self._staged(
+            {"id": "1", "ident": "K4A6", "name": "A", "local_code": "2J9", "iata_code": ""},
+            {"id": "2", "ident": "2J9", "name": "B", "iata_code": ""},
+        )
+        assert airports == {"K4A6": "A", "2J9": "B"}
 
     def test_alias_written_as_plain_string_with_ttl(self):
         conn = sqlite3.connect(":memory:")
