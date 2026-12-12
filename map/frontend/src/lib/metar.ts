@@ -10,6 +10,13 @@ export interface MetarCloud {
 export interface MetarStation {
   station_id: string;
   name?: string;
+  icao_code?: string;
+  iata_code?: string;
+  /** The airport's spoken name. */
+  phonic?: string;
+  city?: string;
+  region?: string;
+  country?: string;
   /** The station file's display priority; lower is more important. */
   station_priority?: number;
   lat: number;

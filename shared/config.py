@@ -363,6 +363,8 @@ def map_config(loader: Optional[ConfigLoader] = None) -> dict:
                 f"MAP_MANAGEMENT_UI_URL must be an http(s):// URL with a host (got {management_ui_url!r})"
             )
             management_ui_url = ""
+    management_ui_ca_bundle = loader.string("MAP_MANAGEMENT_UI_CA_BUNDLE", "").strip()
+    management_ui_insecure_tls = loader.boolean("MAP_MANAGEMENT_UI_INSECURE_TLS", False)
     for legacy in ("MAP_STALE_SECONDS", "MAP_HIDE_SECONDS", "MAP_EVICT_SECONDS"):
         if loader._environ.get(legacy, "").strip():
             logger.warning(
@@ -376,6 +378,8 @@ def map_config(loader: Optional[ConfigLoader] = None) -> dict:
         "map_center_latitude": center_latitude,
         "map_center_longitude": center_longitude,
         "map_management_ui_url": management_ui_url or None,
+        "map_management_ui_ca_bundle": management_ui_ca_bundle or None,
+        "map_management_ui_insecure_tls": management_ui_insecure_tls,
     }
     if own:
         loader.raise_for_problems()

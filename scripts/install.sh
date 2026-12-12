@@ -895,6 +895,7 @@ init_shared_conn_globals() {
   SHARED_CONN_MQTT_USERNAME=""
   SHARED_CONN_MQTT_PASSWORD=""
   SHARED_CONN_MANAGEMENT_UI_HTTPS_PORT=""
+  SHARED_CONN_MANAGEMENT_UI_CERT=""
 }
 clear_shared_conn_globals() { init_shared_conn_globals; }
 
@@ -1074,6 +1075,7 @@ collect_management_ui_env() {
   SHARED_CONN_MANAGEMENT_UI_HTTPS_PORT="$MANAGEMENT_UI_HTTPS_PORT"
 
   generate_self_signed_cert "${role_dir}/data/management-ui/tls" "management-ui" MANAGEMENT_UI_TLS_EXTRA_SAN
+  SHARED_CONN_MANAGEMENT_UI_CERT="${role_dir}/data/management-ui/tls/cert.pem"
 
   write_env_header "$env_file" "$role_dir"
   cat >> "$env_file" <<ENV_EOF
@@ -1171,6 +1173,24 @@ collect_map_env() {
   SHARED_CONN_MQTT_USERNAME="$MQTT_USERNAME"
   SHARED_CONN_MQTT_PASSWORD="$MQTT_PASSWORD"
 
+  # Optional -- how the map trusts the management UI's certificate for its
+  # METAR requests; only asked when a management UI URL is set.
+  MAP_MANAGEMENT_UI_CA_BUNDLE=""
+  MAP_MANAGEMENT_UI_INSECURE_TLS=""
+  if [ -n "$MAP_MANAGEMENT_UI_URL" ]; then
+    local ca_default
+    ca_default="$(existing_env_value "$env_file" MAP_MANAGEMENT_UI_CA_BUNDLE)"
+    if [ -z "$ca_default" ] && [ -s "${SHARED_CONN_MANAGEMENT_UI_CERT:-}" ]; then
+      mkdir -p "${role_dir}/data/map/trust"
+      cp "$SHARED_CONN_MANAGEMENT_UI_CERT" "${role_dir}/data/map/trust/management-ui-ca.pem"
+      ca_default="/app/trust/management-ui-ca.pem"
+    fi
+    MAP_MANAGEMENT_UI_CA_BUNDLE="$(prompt_string MAP_MANAGEMENT_UI_CA_BUNDLE "CA bundle path in the map container that trusts the management UI certificate, under ./data/map/trust mounted at /app/trust (blank for the system trust store)" "$ca_default" 0)"
+    if [ -z "$MAP_MANAGEMENT_UI_CA_BUNDLE" ]; then
+      MAP_MANAGEMENT_UI_INSECURE_TLS="$(prompt_string MAP_MANAGEMENT_UI_INSECURE_TLS "Skip verification of the management UI certificate (true to skip, blank to verify)" "$(existing_env_value "$env_file" MAP_MANAGEMENT_UI_INSECURE_TLS)" 0)"
+    fi
+  fi
+
   generate_self_signed_cert "${role_dir}/data/map/tls" "map" MAP_TLS_EXTRA_SAN
 
   write_env_header "$env_file" "$role_dir"
@@ -1201,6 +1221,14 @@ MAP_CENTER_LONGITUDE=${MAP_CENTER_LONGITUDE}
 # set, the map shows a button that opens it in a new tab. Leave blank to
 # hide the button.
 MAP_MANAGEMENT_UI_URL=${MAP_MANAGEMENT_UI_URL}
+
+# Optional -- how the map trusts the management UI's certificate when it
+# fetches METAR from it. MAP_MANAGEMENT_UI_CA_BUNDLE is a path inside the
+# map container (./data/map/trust is mounted at /app/trust); setting
+# MAP_MANAGEMENT_UI_INSECURE_TLS=true instead skips verification. Both blank
+# uses the system trust store.
+MAP_MANAGEMENT_UI_CA_BUNDLE=${MAP_MANAGEMENT_UI_CA_BUNDLE}
+MAP_MANAGEMENT_UI_INSECURE_TLS=${MAP_MANAGEMENT_UI_INSECURE_TLS}
 
 # Optional -- leave MQTT_HOST blank to disable the Home Assistant presence
 # (discovery + running version + start time). No telemetry is published

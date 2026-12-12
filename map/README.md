@@ -87,7 +87,9 @@ host's `.env`.
 | `MAP_REDIS_PASSWORD` | ❌ | — | Optional, unlike core's `REDIS_PASSWORD` -- see [Why `MAP_REDIS_PASSWORD` is optional](#why-map_redis_password-is-optional) below |
 | `MAP_CENTER_LATITUDE` | ❌ | — | Centered reference point ("center") for the frontend's on-map marker, initial camera position, and "Return to center" button. Both required together, or neither -- without them the map still renders, just without a center marker/recenter target. Read at runtime and served to the frontend over `GET /api/config` (see [Frontend Configuration](#frontend-configuration) below) -- **not** a Vite build-time value, so changing it takes effect on the next page load with no image rebuild |
 | `MAP_CENTER_LONGITUDE` | ❌ | — | |
-| `MAP_MANAGEMENT_UI_URL` | ❌ | — | Full `http(s)://` URL of the management UI (e.g. `https://10.0.0.5:18443`). When set, the controls column shows a Management UI button directly below Settings that opens it in a new tab; blank or unset hides the button. An invalid value fails startup. `scripts/install.sh` defaults it to this host's management-ui port when that role is installed in the same run, and otherwise asks |
+| `MAP_MANAGEMENT_UI_URL` | ❌ | — | Full `http(s)://` URL of the management UI (e.g. `https://10.0.0.5:18443`). When set, the controls column shows a Management UI button directly below Settings that opens it in a new tab; blank or unset hides the button. The same URL makes the flight ident in the Aircraft Detail Panel header clickable (plain text styling, pointer cursor only), opening the management UI's Lookup view for that ident in a new tab. An invalid value fails startup. `scripts/install.sh` defaults it to this host's management-ui port when that role is installed in the same run, and otherwise asks |
+| `MAP_MANAGEMENT_UI_CA_BUNDLE` | ❌ | — | Path, inside the container, of a CA bundle that trusts the management UI's certificate for the [METAR requests](#metar-weather); `./data/map/trust` is mounted at `/app/trust`. Blank uses the system trust store. `scripts/install.sh` asks only when a management UI URL is set, and fills it in when management-ui is installed in the same run |
+| `MAP_MANAGEMENT_UI_INSECURE_TLS` | ❌ | — | `true` skips verification of the management UI's certificate for those requests and logs a warning at startup. Ignored when a CA bundle is set |
 | `MQTT_HOST` | ❌ | — | Leave unset to disable MQTT entirely (see [MQTT and Home Assistant](#mqtt-and-home-assistant) below) |
 | `MQTT_PORT` | ❌ | `1883` | |
 | `MQTT_USERNAME` | ❌ | — | Optional MQTT auth; leave unset for an anonymous broker |
@@ -127,7 +129,7 @@ Requiring authentication on it is a deployment choice available via
 
 MQTT is entirely optional -- leave `MQTT_HOST` unset and the service never
 opens a broker connection. When it is set, the service publishes a
-**minimal presence** and the two [METAR download statistics](#metar-weather):
+**minimal presence**:
 there is no telemetry loop and none of the operational stats the receiver,
 message processor, or archive processor emit. The client (its own paho network
 loop, running alongside the UDP/eviction/healthcheck/range-outline
@@ -627,37 +629,30 @@ header.
 
 ## METAR Weather
 
-`map/metar.py` keeps current METAR reports for stations within 250 nm of the
-"center" point (`MAP_CENTER_LATITUDE`/`MAP_CENTER_LONGITUDE`). With no center
-configured, nothing is downloaded or shown.
+METAR reports come from the management UI, not from the weather site. The map
+service asks `<MAP_MANAGEMENT_UI_URL>/api/metar` for stations within 250 nm of
+the "center" point (`MAP_CENTER_LATITUDE`/`MAP_CENTER_LONGITUDE`) and serves the
+result from its own `GET /api/metar`, so the browser only talks to the map. With
+no center or no `MAP_MANAGEMENT_UI_URL`, no request is made and there are no
+stations.
 
-### Source
-
-The Aviation Weather Center's cache files, which need no API key. Requests
-send `User-Agent: P5Software SkyFollower`.
-
-| File | Downloaded | Used for |
-|---|---|---|
-| `https://aviationweather.gov/data/cache/metars.cache.csv.gz` | At startup, then every 15 minutes | Reports |
-| `https://aviationweather.gov/data/cache/stations.cache.json.gz` | At startup, then daily | Station names and display priorities |
-
-- Reports within range are stored in this service's Redis as `map:metar:reports`, with a 90-minute TTL.
-- A failed or unreadable download keeps the last good data and is retried at the next poll.
-- The station file is optional: without it the card shows only the station code, and thinning falls back to station ID order.
-- The reports file repeats its `sky_cover` and `cloud_base_ft_agl` columns, so it is read by column position.
-- It reports a variable wind as direction `0`, so `VRB` is read from the raw report.
-- An `OVX` cloud layer's base is the vertical visibility in feet. The file's `vert_vis_ft` column is in hundreds of feet and isn't used.
+- A response is reused for 2 minutes, so a burst of browser requests makes one management UI request.
+- If the management UI is unreachable or returns an error, the map keeps working with no METAR dots (or the last good response for up to 15 minutes), retries every 30 seconds, and logs one warning per outage rather than one per request.
+- The management UI's certificate is verified with the system trust store, `MAP_MANAGEMENT_UI_CA_BUNDLE` or, only if explicitly set, not at all (`MAP_MANAGEMENT_UI_INSECURE_TLS`).
 
 ### `GET /api/metar`
 
 Returns `max_age_seconds` and a `stations` array. Reports observed more than
-90 minutes ago are left out. Each station has `station_id`, `lat`, `lon`,
-`observed_at` (epoch seconds) and `raw`, plus whichever of these it
-reports: `name`, `station_priority`, `flight_category` (`VFR`, `MVFR`, `IFR` or `LIFR`),
+90 minutes ago are left out by the browser. Each station merges the management UI's airport
+record with its report: `station_id`, `lat`, `lon`, `observed_at` (epoch seconds)
+and `raw`, the airport fields `icao_code`, `iata_code`, `name`, `phonic`, `city`, `region`
+and `country` when the airport is known, a `station_priority` derived from the
+airport type (large `0`, medium `1`, small `2`, anything else `3`), plus whichever of these the
+report has: `flight_category` (`VFR`, `MVFR`, `IFR` or `LIFR`),
 `wind_dir_deg`, `wind_variable`, `wind_speed_kt`, `wind_gust_kt`,
 `visibility_sm`, `weather`, `clouds` (`cover`, `base_ft`), `sky_clear`,
 `temperature_c`, `dewpoint_c` and `altimeter_inhg`. The browser polls it every
-minute and never calls the weather site. It applies the same age limit itself,
+minute. It applies the same age limit itself,
 so old reports disappear even while this service is unreachable.
 
 ### On the map
@@ -671,23 +666,13 @@ so old reports disappear even while this service is unreachable.
 | Missing or anything else | Gray |
 
 - Dots are drawn below trails and aircraft, with worse conditions on top.
+- The station card shows the airport the same way as the aircraft card's Route section: the ICAO code in a pill coloured by flight category, the IATA code beside it, the airport name, the spoken name (`phonic`) on its own line in italics and quotes, then the city, region and country. A station without an airport record shows just its station id.
+- The Route section also shows the spoken name on a line below an airport's name when the airport record has one.
 - From zoom 8 in, every station is shown. Further out, a dot is hidden only if a visible dot of the same colour is within 28 px (`src/lib/metar.ts`).
-- Which of those stays follows the station file's `priority` (its display order): `0` ranks highest, a station without one ranks last, and ties go to the first station ID.
+- Which of those stays follows `station_priority` (derived from the airport type): `0` ranks highest, a station without one ranks last, and ties go to the first station ID.
 - Clicking or tapping a dot centers the map on the station, keeping the zoom, and opens a card with its decoded report and raw text, in knots, statute miles, feet, °C and inHg. The card has the same position and look as the aircraft card. The station code sits in a box of the category colour; hovering over it names the category.
 - An aircraft under the pointer takes priority. Only one card is open at a time: opening a station's closes the aircraft card and stops Follow, and selecting an aircraft closes the station's.
 - **Settings → Weather → METARs** turns the dots on and off. It is on by default and saved in the browser.
-
-### Home Assistant
-
-When MQTT and a center are configured, the service also publishes, retained,
-with discovery on the SkyFollower Map device:
-
-| Topic | Value |
-|---|---|
-| `SkyFollower/map/statistic/metar_last_download_at` | UTC ISO-8601 time of the last successful report download; not published until one succeeds |
-| `SkyFollower/map/statistic/metar_consecutive_failures` | Report downloads failed in a row |
-
-Station file failures aren't counted.
 
 ## Fault Tolerance
 

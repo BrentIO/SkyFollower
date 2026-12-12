@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 // Same ?raw source-text convention as SettingsPanel.test.ts.
 import aircraftSource from "./AircraftDetailPanel.tsx?raw";
+import blockSource from "./AirportBlock.tsx?raw";
 import panelSource from "./MetarDetailPanel.tsx?raw";
+import { buildAirportBlock } from "../lib/aircraftDetail";
 
 describe("MetarDetailPanel", () => {
   it("sits exactly where the aircraft card does", () => {
@@ -11,7 +13,7 @@ describe("MetarDetailPanel", () => {
   });
 
   it("names the flight category on hover over the station code, not in a row", () => {
-    expect(panelSource).toContain("title={category.label}");
+    expect(panelSource).toContain("pillTitle={category.label}");
     expect(panelSource).not.toContain("Flight Category");
   });
 
@@ -22,5 +24,21 @@ describe("MetarDetailPanel", () => {
   it("has a close button", () => {
     expect(panelSource).toContain("onClick={onClose}");
     expect(panelSource).toContain('aria-label="Close"');
+  });
+
+  it("shares one airport block with the route section", () => {
+    expect(panelSource).toContain("<AirportBlock");
+    expect(aircraftSource).toContain("<AirportBlock");
+    expect(blockSource).toContain('<div className="text-sm italic">"{airport.phonic}"</div>');
+  });
+
+  it("shows the spoken name with the airport name when the record has one", () => {
+    const block = buildAirportBlock({ icao_code: "KOAK", iata_code: "OAK", name: "Oakland International Airport", phonic: "oak-land", city: "Oakland" });
+    expect(block).toMatchObject({ icaoCode: "KOAK", iataCode: "OAK", name: "Oakland International Airport", phonic: "oak-land", location: "Oakland" });
+  });
+
+  it("omits the spoken name when absent and falls back to the bare station id", () => {
+    const block = buildAirportBlock({ icao_code: "KXYZ" });
+    expect(block).toMatchObject({ icaoCode: "KXYZ", iataCode: null, name: null, phonic: null, location: null });
   });
 });
