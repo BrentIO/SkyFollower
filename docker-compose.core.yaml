@@ -185,6 +185,15 @@ services:
       ofelia.job-run.runner-ourairports.environment: *ofelia-runner-environment
       ofelia.job-run.runner-ourairports.delete: *ofelia-runner-delete
 
+      # Every 15 minutes, unlike the weekly/daily runners: METAR reports are
+      # only useful while current. Fixed minutes off the quarter-hour so the
+      # upstream server isn't hit at its busiest moments.
+      ofelia.job-run.runner-us-noaa-awc-metar.schedule: "0 7,22,37,52 * * * *"
+      ofelia.job-run.runner-us-noaa-awc-metar.image: "ghcr.io/brentio/skyfollower-runner-us-noaa-awc-metar:${SKYFOLLOWER_VERSION:-latest}"
+      ofelia.job-run.runner-us-noaa-awc-metar.network: *ofelia-runner-network
+      ofelia.job-run.runner-us-noaa-awc-metar.environment: *ofelia-runner-environment
+      ofelia.job-run.runner-us-noaa-awc-metar.delete: *ofelia-runner-delete
+
       # The two uk-caa-registry jobs share CAA's rate limit. The schedules leave
       # room for each job's maximum run time (shared/timing.py).
       ofelia.job-run.runner-uk-caa-registry-search.schedule: "0 10 6 * * 1"
@@ -532,6 +541,13 @@ services:
       # without needing to recreate the container -- a single-file mount
       # would fail to start if its source were deleted.
       - ./config/runners:/app/config:ro
+
+  runner-us-noaa-awc-metar:
+    image: ghcr.io/brentio/skyfollower-runner-us-noaa-awc-metar:${SKYFOLLOWER_VERSION:-latest}
+    extra_hosts: *extra-hosts
+    container_name: skyfollower-runner-us-noaa-awc-metar
+    profiles: ["runners"]
+    environment: *runner-environment
 
   runner-us-faa-registry:
     image: ghcr.io/brentio/skyfollower-runner-us-faa-registry:${SKYFOLLOWER_VERSION:-latest}

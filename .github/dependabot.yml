@@ -354,6 +354,13 @@ updates:
       time: "23:00"
       timezone: "Etc/UTC"
   - package-ecosystem: "pip"
+    directory: "/runners/us-noaa-awc-metar"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "23:05"
+      timezone: "Etc/UTC"
+  - package-ecosystem: "pip"
     directory: "/runners/pg-casapng-registry"
     schedule:
       interval: "weekly"
@@ -800,6 +807,13 @@ updates:
       interval: "weekly"
       day: "tuesday"
       time: "23:00"
+      timezone: "Etc/UTC"
+  - package-ecosystem: "docker"
+    directory: "/runners/us-noaa-awc-metar"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "23:05"
       timezone: "Etc/UTC"
   - package-ecosystem: "docker"
     directory: "/runners/pg-casapng-registry"

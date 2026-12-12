@@ -24,6 +24,10 @@ daily details job, keeps its aircraft records for 70 days, and publishes MQTT
 statistics per job — see its
 [README](https://github.com/BrentIO/SkyFollower/blob/main/runners/uk-caa-registry/README.md).
 
+`us-noaa-awc-metar` is the other exception: it runs every 15 minutes and keeps
+each `metar:{icao}` report for 90 minutes (`METAR_TTL_SECONDS`) — see its
+[README](https://github.com/BrentIO/SkyFollower/blob/main/runners/us-noaa-awc-metar/README.md).
+
 Each runner publishes a single MQTT message on completion with `records_imported`,
 `last_run_at`, and `last_run_status`.
 
@@ -109,6 +113,6 @@ per-entity) — see the audit below for why 2-request runners are exempt.
 
 | Category | Runners | URL-at-DEBUG rule |
 |----------|---------|--------------------|
-| Single request | `airportwebcams-special-liveries`, `at-austrocontrol-registry`, `au-casa-registry`, `br-anac-registry`, `bz-bdca-registry`, `ca-transport-canada-registry`, `ch-bazl-registry`, `cy-dca-registry`, `ee-transpordiamet-registry`, `es-aesa-registry`, `fr-dgac-registry`, `ge-gcaa-registry`, `is-samgongustofa-registry`, `jo-carc-registry`, `kg-caa-registry`, `kr-koca-registry`, `ky-caa-registry`, `lv-caa-registry`, `md-caa-registry`, `mictronics`, `mo-aacm-registry`, `no-caa-registry`, `ourairports`, `rs-cad-registry`, `sc-scaa-registry`, `tc-caa-registry`, `tg-anac-registry`, `us-faa-registry`, `vrs-standing-data` (29) | N/A — one call, already logged at `INFO` |
+| Single request | `airportwebcams-special-liveries`, `at-austrocontrol-registry`, `au-casa-registry`, `br-anac-registry`, `bz-bdca-registry`, `ca-transport-canada-registry`, `ch-bazl-registry`, `cy-dca-registry`, `ee-transpordiamet-registry`, `es-aesa-registry`, `fr-dgac-registry`, `ge-gcaa-registry`, `is-samgongustofa-registry`, `jo-carc-registry`, `kg-caa-registry`, `kr-koca-registry`, `ky-caa-registry`, `lv-caa-registry`, `md-caa-registry`, `mictronics`, `mo-aacm-registry`, `no-caa-registry`, `ourairports`, `rs-cad-registry`, `sc-scaa-registry`, `tc-caa-registry`, `tg-anac-registry`, `us-faa-registry`, `us-noaa-awc-metar`, `vrs-standing-data` (30) | N/A — one call, already logged at `INFO` |
 | Two-step discovery (fetch an index/listing page, then fetch the one file URL found there — fixed at 2 calls, not pagination) | `ba-bhdca-registry`, `bg-caa-registry`, `bs-caa-registry`, `gg-2reg-registry`, `hr-ccaa-registry`, `hu-kozhaf-registry`, `im-ardis-registry`, `lk-caa-registry`, `lu-dac-registry`, `mk-caa-registry`, `mv-caa-registry`, `nl-ilt-registry`, `pg-casapng-registry`, `sg-caas-registry`, `sk-nsat-registry`, `sr-casas-registry`, `tt-caa-registry` (17) | N/A — already compliant. All 17 already log both the discovery URL and the resolved file URL at `INFO` (e.g. `logger.info("Downloading Bulgaria CAA index page from %s", _INDEX_URL)`). 2 lines for 2 total requests isn't the per-request noise `DEBUG` exists to declutter, and downgrading them would make this visibility opt-in instead of on by default. |
 | Multi-request: pagination or per-entity (unbounded call count) | `cz-caa-registry` (per-ID detail), `me-caa-registry` (paginated list + per-registration detail), `uk-caa-registry` (676 prefix searches + per-aircraft detail) (3) | Compliant — all 3 log the URL of every call at `DEBUG`. |

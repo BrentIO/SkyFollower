@@ -1021,6 +1021,33 @@ sources:
           code:  ISO 3166-1 alpha-2 country code (e.g. AU); join key against airports.csv's iso_country
           name:  country display name (e.g. Australia); stored as country
 
+  noaa_awc_metar:
+    description: "NOAA Aviation Weather Center current METAR reports, worldwide — metar:{icao} Redis keys and the metar:stations geo index"
+    url: "https://aviationweather.gov/data/cache/metars.cache.csv.gz"
+    format: csv_gzip
+    cadence: every_15_minutes
+    notes: "Every station in the file is kept (no radius filter); the latest report per station wins; rows without a station id, coordinates or observation time are dropped; a file missing expected columns or with no rows is a failure and nothing is written; each metar:{icao} key has a 90-minute TTL reset on every write; the metar:stations geo index (GEOADD, lon/lat) is rebuilt in a temporary key and renamed over the live one each run, with the same 90-minute TTL; station names are not stored (read from airport:{icao})"
+    files:
+      - name: metars.cache.csv.gz
+        format: csv_gzip
+        columns:
+          station_id:         ICAO station identifier (stored as station_id; Redis key suffix)
+          raw_text:           raw METAR report (stored as raw)
+          observation_time:   ISO 8601 UTC (stored as observed_at epoch seconds)
+          latitude:           decimal latitude (stored as lat; geo index)
+          longitude:          decimal longitude (stored as lon; geo index)
+          flight_category:    VFR, MVFR, IFR or LIFR
+          wind_dir_degrees:   stored as wind_dir_deg; absent when variable
+          wind_speed_kt:      stored as wind_speed_kt
+          wind_gust_kt:       stored as wind_gust_kt
+          visibility_statute_mi: stored as visibility_sm
+          wx_string:          stored as weather
+          sky_cover:          repeated column, paired with the following cloud_base_ft_agl; stored in clouds
+          cloud_base_ft_agl:  repeated column; stored in clouds as base_ft
+          temp_c:             stored as temperature_c
+          dewpoint_c:         stored as dewpoint_c
+          altim_in_hg:        stored as altimeter_inhg
+
   airportwebcams:
     description: "Airport Webcams Special Liveries database — aircraft in retro/special/sponsor liveries; special_livery is spoken by Home Assistant TTS on a matched-flight notification, so it is derived/cleaned, not stored verbatim"
     url: "https://airportwebcams.net/special-liveries/"
@@ -4186,6 +4213,36 @@ records:
       dewpoint_c:     { type: float, description: "CSV dewpoint_c" }
       altimeter_inhg: { type: float, description: "CSV altim_in_hg" }
 
+  metar:
+    description: >
+      One current weather report per station worldwide, from the Aviation
+      Weather Center's metars.cache.csv.gz, written every 15 minutes (at minutes 7, 22, 37 and 52)
+      by the us-noaa-awc-metar runner with a 90-minute TTL. Stations that currently
+      have a report are also members of the metar:stations geo index
+      (longitude/latitude), so a radius search is one GEOSEARCH. Station
+      names are not stored; they come from airport:{icao}. Omitted fields
+      are absent.
+    storage: Redis
+    redis_key: "metar:{icao}"
+    fields:
+      station_id:     { type: string, description: "ICAO station identifier (CSV station_id)" }
+      lat:            { type: float, description: "CSV latitude" }
+      lon:            { type: float, description: "CSV longitude" }
+      observed_at:    { type: float, description: "CSV observation_time as epoch seconds" }
+      flight_category: { type: string, description: "VFR, MVFR, IFR or LIFR; absent for any other value" }
+      raw:            { type: string, description: "CSV raw_text" }
+      wind_variable:  { type: boolean, description: "True when the raw report's wind is VRB" }
+      wind_dir_deg:   { type: integer, description: "CSV wind_dir_degrees; absent when variable" }
+      wind_speed_kt:  { type: integer, description: "CSV wind_speed_kt" }
+      wind_gust_kt:   { type: integer, description: "CSV wind_gust_kt" }
+      visibility_sm:  { type: string, description: "CSV visibility_statute_mi, e.g. 10+" }
+      weather:        { type: string, description: "CSV wx_string" }
+      clouds:         { type: list, description: "cover and base_ft from each repeated sky_cover/cloud_base_ft_agl column pair; OVX base is the vertical visibility" }
+      sky_clear:      { type: string, description: "CLR, SKC or CAVOK when the raw report carries it before the remarks" }
+      temperature_c:  { type: float, description: "CSV temp_c" }
+      dewpoint_c:     { type: float, description: "CSV dewpoint_c" }
+      altimeter_inhg: { type: float, description: "CSV altim_in_hg" }
+
   map_runtime_config:
     description: >
       Runtime configuration the map service serves to its frontend over
@@ -4196,16 +4253,13 @@ records:
 
   metar_station:
     description: >
-      Current METAR report per station, written by the us-noaa-awc-metar
-      runner (90-minute TTL; stations are also in the metar:stations geo index).
-      GET /api/metar returns each report under `metar`, merged with its
+      A station's current METAR report as served by the management UI (the
+      stored report is the metar record). GET /api/metar returns each report under `metar`, merged with its
       airport record (icao_code, iata_code, name, city, region, country, ...)
       plus `distance_nm` from the query point, nearest first; a station with
       no airport record carries icao_code (the station_id) and the report only.
       GET /api/airports/{code} carries the same `metar` object when a report
       exists. Omitted fields are absent.
-    storage: Redis
-    redis_key: "metar:{icao_code}"
     fields:
       station_id:     { type: string, description: "ICAO station identifier" }
       lat:            { type: float, description: "Station latitude" }

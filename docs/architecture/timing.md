@@ -64,6 +64,9 @@ rather than durations omit the `_SECONDS` suffix
 | `STITCH_POINTER_TTL_SECONDS` | 86 400 s (1 day) | TTL on the `archive:last_segment:{icao_hex}` pointer used for split-flight stitching. |
 | `ENRICHMENT_TTL_SECONDS` | 1 209 600 s (14 days) | TTL every data runner sets on the enrichment keys it writes — registration, operator, type, airport, livery. Long enough that a single missed weekly run never expires live data. |
 | `ROUTE_TTL_SECONDS` | 259 200 s (3 days) | TTL the `vrs-standing-data` runner sets on `route:{ident}`. Deliberately shorter than `ENRICHMENT_TTL_SECONDS`: the upstream route data refreshes daily, so a 3-day ceiling keeps it from silently going stale for over a week if a run or two is missed. Import-time assertion: must be less than `ENRICHMENT_TTL_SECONDS`. |
+| `METAR_POLL_INTERVAL_SECONDS` | 900 s (15 min) | How often the `us-noaa-awc-metar` runner downloads the METAR cache. |
+| `METAR_FETCH_TIMEOUT_SECONDS` | 30 s | Deadline on that download. |
+| `METAR_TTL_SECONDS` | 5 400 s (90 min) | TTL on each `metar:{icao}` key and on the `metar:stations` geo index. Import-time assertion: more than two poll intervals. |
 | `MAP_METAR_POLL_INTERVAL_SECONDS` | 900 s (15 min) | How often the map service downloads the METAR cache. |
 | `MAP_METAR_STATION_REFRESH_INTERVAL_SECONDS` | 86 400 s (1 day) | How often it re-downloads the station name cache. |
 | `MAP_METAR_FETCH_TIMEOUT_SECONDS` | 30 s | Deadline on each of those downloads. |
