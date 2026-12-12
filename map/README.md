@@ -666,6 +666,8 @@ so old reports disappear even while this service is unreachable.
 | Missing or anything else | Gray |
 
 - Dots are drawn below trails and aircraft, with worse conditions on top.
+- The station card shows the airport the same way as the aircraft card's Route section: the ICAO code in a pill coloured by flight category, the IATA code beside it, the airport name followed by its spoken name (`phonic`) in italics and quotes, then the city, region and country. A station without an airport record shows just its station id.
+- The Route section also shows the spoken name after an airport's name when the airport record has one.
 - From zoom 8 in, every station is shown. Further out, a dot is hidden only if a visible dot of the same colour is within 28 px (`src/lib/metar.ts`).
 - Which of those stays follows `station_priority` (derived from the airport type): `0` ranks highest, a station without one ranks last, and ties go to the first station ID.
 - Clicking or tapping a dot centers the map on the station, keeping the zoom, and opens a card with its decoded report and raw text, in knots, statute miles, feet, °C and inHg. The card has the same position and look as the aircraft card. The station code sits in a box of the category colour; hovering over it names the category.

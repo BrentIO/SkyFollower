@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MapFlight } from "../api/types";
 import { FOLLOW_ICON, ISOLATE_ICON, TRACE_POINTS_ICON, ZOOM_TO_ICON } from "../lib/actionIcons";
-import { buildAircraftDetail, type AircraftDetailData, type AirportBlockData } from "../lib/aircraftDetail";
+import { buildAircraftDetail, type AircraftDetailData } from "../lib/aircraftDetail";
 import type { CenterPoint } from "../lib/config";
 import { countryFlag } from "../lib/countryFlag";
 import { MAX_LABEL_Z_INDEX } from "../lib/labelStackOrder";
 import { formatRelativeTime, relativeTimeTickIntervalMs } from "../lib/relativeTime";
+import { AirportBlock, PILL } from "./AirportBlock";
 import { IconButton } from "./IconButton";
 
 // Copied verbatim (Tailwind class strings) from
@@ -22,7 +23,7 @@ export const BADGE_BASE = "rounded px-2 py-0.5 text-xs font-semibold";
 
 // Copied verbatim from management-ui/frontend/src/components/FlightViewModal.tsx.
 // PILL_RED doubles as the Squawk row's emergency-code text color.
-export const PILL = "rounded px-2 py-0.5 text-xs font-semibold";
+export { PILL };
 export const PILL_GREEN = "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200";
 export const PILL_RED = "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200";
 export const SQUAWK_EMERGENCY_TEXT = "text-red-800 dark:text-red-200";
@@ -237,23 +238,6 @@ export function AircraftDetailPanel({
           onClick={onToggleTracePoints}
         />
       </div>
-    </div>
-  );
-}
-
-function AirportBlock({ airport, pillClass }: { airport: AirportBlockData; pillClass: string }) {
-  return (
-    <div>
-      <div className="flex flex-wrap items-baseline gap-2">
-        <span className={`${PILL} px-3 py-1 text-base ${pillClass}`}>{airport.icaoCode}</span>
-        {airport.iataCode != null && (
-          <span className="font-mono text-sm text-slate-700 dark:text-slate-300">{airport.iataCode}</span>
-        )}
-      </div>
-      {airport.name != null && <div className="mt-1 text-sm">{airport.name}</div>}
-      {airport.location != null && (
-        <div className="text-sm text-slate-500 dark:text-slate-400">{airport.location}</div>
-      )}
     </div>
   );
 }
