@@ -184,6 +184,79 @@ class TestWrite:
         assert len(r.geo["metar:stations"]) == 2500
 
 
+class _AirportPipe:
+    def __init__(self, store):
+        self.store = store
+        self.ops = []
+
+    def exists(self, key):
+        self.ops.append(1 if key in self.store else 0)
+
+    def get(self, key):
+        self.ops.append(self.store.get(key))
+
+    def execute(self):
+        return self.ops
+
+
+class _AirportRedis:
+    """store maps full Redis keys to values; a plain set of airport codes is accepted for brevity."""
+
+    def __init__(self, airports=(), aliases=None):
+        self.store = {f"airport:{c}": {} for c in airports}
+        self.store.update({f"airport_alias:{a}": t for a, t in (aliases or {}).items()})
+
+    def pipeline(self):
+        return _AirportPipe(self.store)
+
+
+def _station(station_id, observed=1):
+    return {"station_id": station_id, "lat": 1.0, "lon": 2.0, "observed_at": observed}
+
+
+class TestNormalizeStationIds:
+    def _ids(self, stations, airports=(), aliases=None):
+        out = _mod.normalize_station_ids([_station(s) for s in stations], _AirportRedis(airports, aliases))
+        return [r["station_id"] for r in out]
+
+    def test_k_strip_normalizes_raw_untouched(self):
+        report = {**_station("K2J9"), "raw": "K2J9 121853Z"}
+        out = _mod.normalize_station_ids([report], _AirportRedis({"2J9"}))
+        assert out[0]["station_id"] == "2J9"
+        assert out[0]["raw"] == "K2J9 121853Z"
+
+    @pytest.mark.parametrize("station,ident", [("PFZK", "Z13"), ("PFSV", "SVS"), ("PAGX", "KGX")])
+    def test_alias_normalizes(self, station, ident):
+        assert self._ids([station], {ident}, {station: ident}) == [ident]
+
+    def test_k_ident_station_stored_under_local_code_raw_untouched(self):
+        report = {**_station("K4A6"), "raw": "METAR K4A6 121853Z"}
+        out = _mod.normalize_station_ids([report], _AirportRedis({"4A6"}, {"K4A6": "4A6"}))
+        assert (out[0]["station_id"], out[0]["raw"]) == ("4A6", "METAR K4A6 121853Z")
+
+    def test_alias_beats_k_strip(self):
+        assert self._ids(["KABC"], {"ABC", "XYZ"}, {"KABC": "XYZ"}) == ["XYZ"]
+
+    def test_exact_beats_alias_and_k_strip(self):
+        assert self._ids(["KATL"], {"KATL", "ATL", "OTH"}, {"KATL": "OTH"}) == ["KATL"]
+
+    def test_alias_to_missing_airport_ignored(self):
+        assert self._ids(["PFZK"], set(), {"PFZK": "Z13"}) == ["PFZK"]
+
+    def test_alias_to_missing_airport_falls_through_to_k_strip(self):
+        assert self._ids(["KABC"], {"ABC"}, {"KABC": "GONE"}) == ["ABC"]
+
+    def test_k_station_without_any_airport_kept(self):
+        assert self._ids(["K2J9"]) == ["K2J9"]
+
+    def test_non_k_stations_untouched_and_never_prefixed(self):
+        assert self._ids(["EGLL", "ABC"], {"ABC", "EGLL"}) == ["ABC", "EGLL"]
+
+    def test_collision_keeps_latest(self):
+        out = _mod.normalize_station_ids([_station("2J9", 1), _station("K2J9", 5)], _AirportRedis({"2J9"}))
+        assert [(r["station_id"], r["observed_at"]) for r in out] == [("2J9", 5)]
+
+
 class TestMain:
     def _run(self, download_side_effect=None, data=b""):
         r = MagicMock()

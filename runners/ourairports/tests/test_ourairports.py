@@ -65,7 +65,7 @@ MQTT_ROOT = _mod.MQTT_ROOT
 _CSV_HEADER = (
     "id,ident,type,name,latitude_deg,longitude_deg,elevation_ft,"
     "continent,iso_country,iso_region,municipality,scheduled_service,"
-    "gps_code,iata_code,local_code,home_link,wikipedia_link,keywords"
+    "icao_code,gps_code,iata_code,local_code,home_link,wikipedia_link,keywords"
 )
 
 
@@ -86,9 +86,10 @@ def _make_csv(*rows: dict) -> str:
             f"{row.get('iso_region', 'US-NY')},"
             f"{row.get('municipality', 'New York')},"
             f"{row.get('scheduled_service', 'yes')},"
-            f"{row.get('gps_code', 'KJFK')},"
+            f"{row.get('icao_code', '')},"
+            f"{row.get('gps_code', row.get('ident', 'KJFK'))},"
             f"{row.get('iata_code', 'JFK')},"
-            f"{row.get('local_code', 'JFK')},"
+            f"{row.get('local_code', '')},"
             f",,,"
         )
     return "\n".join(lines)
@@ -101,10 +102,10 @@ SAMPLE_CSV = _make_csv(
     {"id": "2", "ident": "EGLL", "name": "London Heathrow Airport",
      "latitude_deg": "51.4706", "longitude_deg": "-0.4619", "elevation_ft": "83",
      "iso_country": "GB", "municipality": "London", "type": "large_airport"},
-    # 3-char ident — should be skipped
-    {"id": "3", "ident": "JFK", "name": "JFK (IATA only)",
-     "latitude_deg": "40.6413", "longitude_deg": "-73.7781", "elevation_ft": "13",
-     "iso_country": "US", "municipality": "New York", "type": "large_airport"},
+    # 3-char local code — kept
+    {"id": "3", "ident": "2J9", "iata_code": "", "name": "Quincy Municipal Airport",
+     "latitude_deg": "30.5978", "longitude_deg": "-84.5565", "elevation_ft": "211",
+     "iso_country": "US", "municipality": "Quincy", "type": "small_airport"},
     # 5-char ident — should be skipped
     {"id": "4", "ident": "KJFKX", "name": "Too Long",
      "latitude_deg": "40.6413", "longitude_deg": "-73.7781", "elevation_ft": "13",
@@ -141,8 +142,8 @@ class TestIsValidIcao:
     def test_4_char_valid(self):
         assert is_valid_icao("KJFK") is True
 
-    def test_3_char_invalid(self):
-        assert is_valid_icao("JFK") is False
+    def test_3_char_valid(self):
+        assert is_valid_icao("2J9") is True
 
     def test_5_char_invalid(self):
         assert is_valid_icao("KJFKX") is False
@@ -258,15 +259,19 @@ class TestStageData:
             conn = stage_data(SAMPLE_CSV, os.path.join(tmpdir, "staging.db"))
             cur = conn.cursor()
             cur.execute("SELECT COUNT(*) FROM airports")
-            assert cur.fetchone()[0] == 2
+            assert cur.fetchone()[0] == 3
             conn.close()
 
-    def test_3char_ident_excluded(self):
+    def test_3char_local_code_kept_without_iata(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             conn = stage_data(SAMPLE_CSV, os.path.join(tmpdir, "staging.db"))
             cur = conn.cursor()
-            cur.execute("SELECT icao_code FROM airports WHERE icao_code = 'JFK'")
-            assert cur.fetchone() is None
+            cur.execute("SELECT * FROM airports WHERE icao_code = '2J9'")
+            row = cur.fetchone()
+            assert row["name"] == "Quincy Municipal Airport"
+            assert row["iata_code"] is None
+            assert build_airport_record(row)["icao_code"] == "2J9"
+            assert "iata_code" not in build_airport_record(row)
             conn.close()
 
     def test_5char_ident_excluded(self):
@@ -514,6 +519,107 @@ class TestRedisKeys:
 # ---------------------------------------------------------------------------
 # Tests: write_to_redis
 # ---------------------------------------------------------------------------
+
+class TestAliases:
+    def _staged(self, *rows):
+        tmp = tempfile.mkdtemp()
+        conn = stage_data(_make_csv(*rows), os.path.join(tmp, "s.db"))
+        airports = {r["icao_code"]: r["name"] for r in conn.execute("SELECT icao_code, name FROM airports")}
+        aliases = {r["alias"]: r["ident"] for r in conn.execute("SELECT alias, ident FROM airport_aliases")}
+        return airports, aliases
+
+    def test_icao_code_becomes_key_and_ident_is_alias(self):
+        airports, aliases = self._staged(
+            {"ident": "Z13", "name": "Akiachak", "icao_code": "PFZK", "gps_code": "PFZK", "local_code": "Z13", "iata_code": ""},
+        )
+        assert airports == {"PFZK": "Akiachak"}
+        assert aliases == {"Z13": "PFZK"}
+
+    def test_placeholder_ident_kept_by_icao_code(self):
+        airports, aliases = self._staged(
+            {"id": "1", "ident": "AU-0539", "name": "Western Sydney", "icao_code": "YSWS", "iata_code": ""},
+            {"id": "2", "ident": "DE-0004", "name": "Gransee", "gps_code": "EDUG", "icao_code": "", "iata_code": ""},
+            {"id": "3", "ident": "JP-0007", "name": "Nanao", "icao_code": "", "gps_code": "ROIT", "iata_code": ""},
+        )
+        assert set(airports) == {"YSWS", "EDUG", "ROIT"}
+        assert aliases == {}
+
+    def test_placeholder_without_any_code_dropped_and_never_aliased(self):
+        airports, aliases = self._staged(
+            {"ident": "JP-0019", "gps_code": "", "icao_code": "", "local_code": "", "iata_code": ""},
+            {"id": "2", "ident": "DE-0005", "gps_code": "", "icao_code": "", "local_code": "DE5", "iata_code": ""},
+        )
+        assert set(airports) == {"DE5"}
+        assert "JP-0019" not in aliases and "DE-0005" not in aliases
+
+    def test_four_letter_ident_keeps_key_over_icao_code(self):
+        airports, aliases = self._staged(
+            {"ident": "KATL", "icao_code": "KXXX", "gps_code": "KATL", "local_code": "ATL", "iata_code": ""},
+        )
+        assert set(airports) == {"KATL"}
+        assert aliases == {"KXXX": "KATL", "ATL": "KATL"}
+
+    def test_local_code_becomes_key_and_ident_is_alias(self):
+        airports, aliases = self._staged(
+            {"id": "1", "ident": "K4A6", "name": "Scottsboro", "local_code": "4A6", "gps_code": "K4A6", "iata_code": ""},
+            {"id": "2", "ident": "K00C", "name": "Other", "local_code": "00C", "gps_code": "K00C", "iata_code": ""},
+        )
+        assert set(airports) == {"4A6", "00C"}
+        assert aliases == {"K4A6": "4A6", "K00C": "00C"}
+
+    def test_ident_without_other_codes_keeps_key(self):
+        airports, aliases = self._staged(
+            {"id": "1", "ident": "2J9", "iata_code": ""},
+            {"id": "2", "ident": "00AA", "iata_code": ""},
+        )
+        assert set(airports) == {"2J9", "00AA"}
+        assert aliases == {}
+
+    def test_collision_lowest_ident_wins_other_falls_back(self):
+        rows = [
+            {"id": "1", "ident": "K4A6", "name": "First", "local_code": "4A6", "iata_code": ""},
+            {"id": "2", "ident": "X4A6", "name": "Second", "local_code": "4A6", "iata_code": ""},
+        ]
+        for order in (rows, rows[::-1]):
+            airports, aliases = self._staged(*order)
+            assert airports == {"4A6": "First", "X4A6": "Second"}
+            assert aliases == {"K4A6": "4A6"}
+
+    def test_candidate_equal_to_another_ident_not_used(self):
+        airports, _ = self._staged(
+            {"id": "1", "ident": "K4A6", "name": "A", "local_code": "2J9", "iata_code": ""},
+            {"id": "2", "ident": "2J9", "name": "B", "iata_code": ""},
+        )
+        assert airports == {"K4A6": "A", "2J9": "B"}
+
+    def test_alias_never_points_at_itself_or_at_a_key(self):
+        airports, aliases = self._staged(
+            {"id": "1", "ident": "KJFK", "icao_code": "KJFK", "gps_code": "KJFK", "local_code": "JFK", "iata_code": ""},
+            {"id": "2", "ident": "ZZ1", "icao_code": "", "gps_code": "KJFK", "local_code": "ZZ1", "iata_code": ""},
+        )
+        assert all(code not in airports and code != target for code, target in aliases.items())
+        assert "KJFK" not in aliases
+
+    def test_contested_icao_code_goes_to_lowest_ident(self):
+        rows = [
+            {"id": "1", "ident": "ZB2", "gps_code": "PXXX", "icao_code": "", "iata_code": ""},
+            {"id": "2", "ident": "ZA1", "gps_code": "PXXX", "icao_code": "", "iata_code": ""},
+        ]
+        for order in (rows, rows[::-1]):
+            airports, aliases = self._staged(*order)
+            assert set(airports) == {"PXXX", "ZB2"}
+            assert aliases == {"ZA1": "PXXX"}
+
+    def test_alias_written_as_plain_string_with_ttl(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.executescript(_mod._SCHEMA)
+        conn.execute("INSERT INTO airport_aliases VALUES ('PFZK', 'Z13')")
+        r = MagicMock()
+        pipe = r.pipeline.return_value
+        write_to_redis(conn, r, REDIS_TTL)
+        pipe.set.assert_called_once_with("airport_alias:PFZK", "Z13", ex=REDIS_TTL)
+
 
 class TestWriteToRedis:
     def _make_db(self) -> sqlite3.Connection:

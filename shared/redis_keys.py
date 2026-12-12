@@ -115,6 +115,11 @@ def airport_key(icao_code: str) -> str:
     return f"airport:{icao_code.upper()}"
 
 
+def airport_alias_key(code: str) -> str:
+    """Alternate code (OurAirports icao_code/gps_code) -> airport ident, plain string. airport_alias:{code}"""
+    return f"airport_alias:{code.upper()}"
+
+
 # Geo index of the stations that currently have a metar:{icao} report.
 METAR_GEO_KEY = "metar:stations"
 

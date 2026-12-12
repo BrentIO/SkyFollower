@@ -3,6 +3,7 @@ import pytest
 from shared.redis_keys import (
     AIRCRAFT_MICTRONICS_SEARCH_INDEX,
     AIRCRAFT_REGISTRY_SEARCH_INDEX,
+    airport_alias_key,
     airport_key,
     metar_key,
     METAR_GEO_KEY,
@@ -53,6 +54,9 @@ class TestEnrichmentKeys:
     def test_aircraft_type_key(self):
         assert aircraft_type_key("b763") == "aircraft:type:B763"
         assert aircraft_type_key("B763") == "aircraft:type:B763"
+
+    def test_airport_alias_key(self):
+        assert airport_alias_key("pfzk") == "airport_alias:PFZK"
 
     def test_airport_key(self):
         assert airport_key("katl") == "airport:KATL"

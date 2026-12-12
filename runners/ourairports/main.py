@@ -2,7 +2,7 @@
 """
 SkyFollower OurAirports Data Runner
 
-Downloads the OurAirports airports CSV, filters to 4-character ICAO codes,
+Downloads the OurAirports airports CSV, keeps 3- and 4-character idents,
 computes a voice-friendly phonic name for each airport, stages records in
 local SQLite, writes airport enrichment data to Redis with a 14-day TTL,
 publishes MQTT completion stats, then exits.
@@ -17,6 +17,7 @@ import io
 import json
 import logging
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -35,7 +36,7 @@ from shared.config import ConfigError, load_config
 from shared.timing import ENRICHMENT_TTL_SECONDS
 from shared.redis_client import build_redis_client
 from shared.ha_discovery import build_ha_device
-from shared.redis_keys import AIRPORT_SEARCH_INDEX, airport_key
+from shared.redis_keys import AIRPORT_SEARCH_INDEX, airport_alias_key, airport_key
 from shared.redis_json import set_json
 from shared.mqtt import build_mqtt_client
 from shared.mqtt_register import publish_register
@@ -65,6 +66,11 @@ CREATE TABLE airports (
     latitude     REAL,
     longitude    REAL,
     phonic       TEXT
+);
+
+CREATE TABLE airport_aliases (
+    alias TEXT PRIMARY KEY,
+    ident TEXT NOT NULL
 );
 """
 
@@ -159,8 +165,53 @@ def download_csv(url: str) -> str:
 # ---------------------------------------------------------------------------
 
 def is_valid_icao(ident: str) -> bool:
-    """Return True if ident is exactly 4 characters (ICAO airport code)."""
-    return len(ident.strip()) == 4
+    """Return True for a 3- or 4-character code."""
+    return len(ident.strip()) in (3, 4)
+
+
+_FOUR_LETTERS = re.compile(r"^[A-Z]{4}$")
+
+
+def _code(row: dict, column: str) -> str:
+    return row.get(column, "").strip().upper()
+
+
+def _canonical_identifiers(rows: dict) -> tuple[dict, int]:
+    """Map each ident to the key its airport is stored under, or omit it when
+    no valid key exists. Candidates in order: a four-letter ident, icao_code,
+    gps_code (four letters), local_code, then a 3- or 4-character ident; the
+    first not already another airport's key wins. Four-letter idents claim
+    first, the rest in sorted-ident order. Returns (mapping, number of
+    candidates skipped because the key was taken)."""
+    reserved = {i for i in rows if is_valid_icao(i)}
+    canonical: dict[str, str] = {}
+    keys: set[str] = set()
+    for ident in sorted(i for i in rows if _FOUR_LETTERS.match(i)):
+        canonical[ident] = ident
+        keys.add(ident)
+
+    contested = 0
+    for ident in sorted(rows):
+        if ident in canonical:
+            continue
+        row = rows[ident]
+        candidates = [
+            c for c in (
+                _code(row, "icao_code") if _FOUR_LETTERS.match(_code(row, "icao_code")) else "",
+                _code(row, "gps_code") if _FOUR_LETTERS.match(_code(row, "gps_code")) else "",
+                _code(row, "local_code") if _code(row, "local_code") != ident else "",
+            ) if c and c not in reserved
+        ]
+        if is_valid_icao(ident):
+            candidates.append(ident)
+        for candidate in candidates:
+            if candidate in keys:
+                contested += 1
+                continue
+            canonical[ident] = candidate
+            keys.add(candidate)
+            break
+    return canonical, contested
 
 
 def build_code_name_map(csv_text: str) -> dict:
@@ -190,19 +241,36 @@ def stage_data(
     logger.info("Opening staging database at %s", db_path)
     conn = open_staging_db(db_path, _SCHEMA)
 
-    reader = csv.DictReader(io.StringIO(csv_text))
-    count = 0
-    skipped = 0
+    rows = {}
+    for row in csv.DictReader(io.StringIO(csv_text)):
+        rows[row.get("ident", "").strip().upper()] = row
+
+    canonical, contested = _canonical_identifiers(rows)
+    skipped = len(rows) - len(canonical)
+    taken = set(canonical.values())
+
+    claims: dict[str, str] = {}
+    duplicate_claims = 0
+
+    def claim(code: str, target: str) -> None:
+        nonlocal duplicate_claims
+        if not is_valid_icao(code) or code == target or code in taken:
+            return
+        if code in claims:
+            duplicate_claims += claims[code] != target
+        else:
+            claims[code] = target
+
+    for ident in sorted(canonical):
+        if is_valid_icao(ident):
+            claim(ident, canonical[ident])
+    for ident in sorted(canonical):
+        for column in ("icao_code", "gps_code", "local_code"):
+            claim(_code(rows[ident], column), canonical[ident])
 
     cur = conn.cursor()
-    for row in reader:
-        ident = row.get("ident", "").strip()
-
-        if not is_valid_icao(ident):
-            skipped += 1
-            continue
-
-        icao = ident.upper()
+    for ident, key in sorted(canonical.items()):
+        row = rows[ident]
         iata_code = row.get("iata_code", "").strip() or None
         name = row.get("name", "").strip() or None
         city = row.get("municipality", "").strip() or None
@@ -213,7 +281,7 @@ def stage_data(
         # entry; the raw code is still more useful than blank.
         region = regions_map.get(region_code, region_code) if region_code else None
         country = countries_map.get(country_code, country_code) if country_code else None
-        phonic = compute_phonic(icao, name or "", city or "") or None
+        phonic = compute_phonic(key, name or "", city or "") or None
 
         try:
             latitude = float(row.get("latitude_deg", "")) or None
@@ -228,13 +296,17 @@ def stage_data(
             "INSERT OR REPLACE INTO airports "
             "(icao_code, iata_code, name, city, region, region_code, country, country_code, latitude, longitude, phonic) "
             "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (icao, iata_code, name, city, region, region_code, country, country_code, latitude, longitude, phonic),
+            (key, iata_code, name, city, region, region_code, country, country_code, latitude, longitude, phonic),
         )
-        count += 1
+
+    for code, target in sorted(claims.items()):
+        cur.execute("INSERT INTO airport_aliases (alias, ident) VALUES (?, ?)", (code, target))
 
     conn.commit()
     logger.info(
-        "Staged %d airports (%d skipped for non-4-char ident).", count, skipped
+        "Staged %d airports (%d dropped with no valid identifier, %d identifier collisions), "
+        "%d aliases (%d duplicate claims).",
+        len(canonical), skipped, contested, len(claims), duplicate_claims,
     )
     return conn
 
@@ -305,7 +377,14 @@ def write_to_redis(conn: sqlite3.Connection, r: redis_lib.Redis, ttl: int) -> in
             logger.info("  ... %d records written.", count)
 
     pipe.execute()
-    logger.info("Finished writing %d airport records to Redis.", count)
+
+    aliases = cur.execute("SELECT alias, ident FROM airport_aliases").fetchall()
+    for start in range(0, len(aliases), 10000):
+        pipe = r.pipeline()
+        for alias, ident in aliases[start : start + 10000]:
+            pipe.set(airport_alias_key(alias), ident, ex=ttl)
+        pipe.execute()
+    logger.info("Finished writing %d airport records and %d aliases to Redis.", count, len(aliases))
     return count
 
 

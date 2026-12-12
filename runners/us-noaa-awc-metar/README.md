@@ -15,6 +15,15 @@ The cache file is downloaded whole, decompressed and parsed before anything is w
 
 Each report is written to `metar:{icao}` as JSON with a 90-minute TTL (`METAR_TTL_SECONDS` in `shared/timing.py`) that every run resets. The stations are also added to the `metar:stations` geo index, which is built in a temporary key and renamed over the live one so it holds exactly the stations in the latest file and is never seen half-written. It carries the same 90-minute TTL, so a runner that stops succeeding takes the index down with the reports. A station that stops reporting leaves the index on the next run and its own key expires within 90 minutes. Rows without a station id, observation time, or valid coordinates (the file uses `-99.99` as a placeholder) are skipped.
 
+Station ids are normalized once, at store time, in this order:
+
+1. If `airport:{station id}` exists, the report is stored as reported.
+2. Otherwise, if `airport_alias:{station id}` exists and points at an existing airport, the report is stored under that airport's ident. For example `PFZK` is stored as `metar:Z13`.
+3. Otherwise, for a 4-character id starting with `K`, if `airport:{id without the K}` exists, the report is stored under the code without the K. For example `K2J9` is stored as `metar:2J9`.
+4. Otherwise the report is stored as reported.
+
+Under the normalized code the record's `station_id` and the geo member are the same code, and the raw text is left as reported. A `K` is never added. The airport and alias keys are read from the same Redis in batches, only for stations lacking an airport of their own id; on a fresh install before the `ourairports` runner has run, stations are stored as reported and correct themselves on a later run.
+
 These keys are separate from `airport:{icao}` and never written into it. Station names are not stored; read them from the merged `airport:{icao}` record.
 
 A failed or unreadable download — an HTTP error, a file missing expected columns, or a file with no reports — writes nothing, leaves existing keys to expire on their own, publishes a `Failure` status over MQTT and exits non-zero.
