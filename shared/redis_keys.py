@@ -115,6 +115,15 @@ def airport_key(icao_code: str) -> str:
     return f"airport:{icao_code.upper()}"
 
 
+# Geo index of the stations that currently have a metar:{icao} report.
+METAR_GEO_KEY = "metar:stations"
+
+
+def metar_key(icao: str) -> str:
+    """Current METAR report for a station. metar:{icao}"""
+    return f"metar:{icao.upper()}"
+
+
 def config_rules_key() -> str:
     """Active rules JSON array. config:rules"""
     return "config:rules"
