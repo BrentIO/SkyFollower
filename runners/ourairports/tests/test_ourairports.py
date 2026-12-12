@@ -65,7 +65,7 @@ MQTT_ROOT = _mod.MQTT_ROOT
 _CSV_HEADER = (
     "id,ident,type,name,latitude_deg,longitude_deg,elevation_ft,"
     "continent,iso_country,iso_region,municipality,scheduled_service,"
-    "gps_code,iata_code,local_code,home_link,wikipedia_link,keywords"
+    "icao_code,gps_code,iata_code,local_code,home_link,wikipedia_link,keywords"
 )
 
 
@@ -86,7 +86,8 @@ def _make_csv(*rows: dict) -> str:
             f"{row.get('iso_region', 'US-NY')},"
             f"{row.get('municipality', 'New York')},"
             f"{row.get('scheduled_service', 'yes')},"
-            f"{row.get('gps_code', 'KJFK')},"
+            f"{row.get('icao_code', '')},"
+            f"{row.get('gps_code', row.get('ident', 'KJFK'))},"
             f"{row.get('iata_code', 'JFK')},"
             f"{row.get('local_code', 'JFK')},"
             f",,,"
@@ -518,6 +519,50 @@ class TestRedisKeys:
 # ---------------------------------------------------------------------------
 # Tests: write_to_redis
 # ---------------------------------------------------------------------------
+
+class TestAliases:
+    def _stage(self, *rows):
+        tmp = tempfile.mkdtemp()
+        conn = stage_data(_make_csv(*rows), os.path.join(tmp, "s.db"))
+        return {r["alias"]: r["ident"] for r in conn.execute("SELECT alias, ident FROM airport_aliases")}
+
+    def test_gps_and_icao_codes_alias_to_ident(self):
+        aliases = self._stage(
+            {"id": "1", "ident": "Z13", "gps_code": "PFZK", "iata_code": "", "iso_country": "US"},
+            {"id": "2", "ident": "SVS", "icao_code": "PFSV", "gps_code": "PFSV", "iata_code": ""},
+            {"id": "3", "ident": "KGX", "icao_code": "PAGX", "gps_code": "KGX", "iata_code": ""},
+        )
+        assert aliases == {"PFZK": "Z13", "PFSV": "SVS", "PAGX": "KGX"}
+
+    def test_both_codes_aliased_when_different(self):
+        aliases = self._stage({"ident": "AB1", "icao_code": "PAAA", "gps_code": "PBBB", "iata_code": ""})
+        assert aliases == {"PAAA": "AB1", "PBBB": "AB1"}
+
+    def test_code_equal_to_ident_or_real_airport_not_aliased(self):
+        aliases = self._stage(
+            {"id": "1", "ident": "KJFK", "gps_code": "KJFK"},
+            {"id": "2", "ident": "ZZ1", "gps_code": "KJFK", "iata_code": ""},
+        )
+        assert aliases == {}
+
+    def test_duplicate_claim_lowest_ident_wins(self):
+        rows = [
+            {"id": "1", "ident": "ZB2", "gps_code": "PXXX", "iata_code": ""},
+            {"id": "2", "ident": "ZA1", "gps_code": "PXXX", "iata_code": ""},
+        ]
+        assert self._stage(*rows) == {"PXXX": "ZA1"}
+        assert self._stage(*reversed(rows)) == {"PXXX": "ZA1"}
+
+    def test_alias_written_as_plain_string_with_ttl(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.executescript(_mod._SCHEMA)
+        conn.execute("INSERT INTO airport_aliases VALUES ('PFZK', 'Z13')")
+        r = MagicMock()
+        pipe = r.pipeline.return_value
+        write_to_redis(conn, r, REDIS_TTL)
+        pipe.set.assert_called_once_with("airport_alias:PFZK", "Z13", ex=REDIS_TTL)
+
 
 class TestWriteToRedis:
     def _make_db(self) -> sqlite3.Connection:

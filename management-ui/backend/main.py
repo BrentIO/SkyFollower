@@ -63,6 +63,7 @@ from shared.redis_keys import (  # noqa: E402
     AIRCRAFT_REGISTRY_SEARCH_INDEX,
     AIRPORT_SEARCH_INDEX,
     METAR_GEO_KEY,
+    airport_alias_key,
     airport_key,
     archive_search_index_key,
     archive_search_key,
@@ -1472,6 +1473,16 @@ def get_metar(
     return stations
 
 
+def _airport_by_alias(code: str) -> Optional[dict]:
+    try:
+        ident = _redis.get(airport_alias_key(code))
+    except redis_lib.RedisError as exc:
+        raise HTTPException(status_code=500, detail=f"Redis error: {exc}") from exc
+    if isinstance(ident, bytes):
+        ident = ident.decode()
+    return _redis_json_get(airport_key(ident)) if ident else None
+
+
 @app.get(
     "/api/airports/{code}",
     tags=["reference-data"],
@@ -1480,18 +1491,18 @@ def get_metar(
     responses={**_NOT_FOUND, **_REDIS_ERROR, **_SEARCH_INDEX_UNAVAILABLE},
 )
 def get_airport(code: str):
-    """A 3-character code is matched against IATA codes first, then against an airport's own 3-character local code (e.g. 2J9); an IATA match wins a collision. A 4-character code is a direct ICAO lookup. The METAR attached is the one stored under the airport's own code."""
+    """A 3-character code is matched against IATA codes first, then against an airport's own 3-character local code (e.g. 2J9); an IATA match wins a collision. A 4-character code is a direct lookup. Either falls back to an alternate code (airport_alias, e.g. an ICAO or GPS code that differs from the airport's ident). The METAR attached is the one stored under the airport's own code."""
     normalized = code.strip().upper()
     doc: Optional[dict] = None
     if len(normalized) == 4:
-        doc = _redis_json_get(airport_key(normalized))
+        doc = _redis_json_get(airport_key(normalized)) or _airport_by_alias(normalized)
     elif len(normalized) == 3:
         # An IATA match wins over a local-code airport with the same 3 characters.
         doc_id = _search_one(AIRPORT_SEARCH_INDEX, "iata_code", normalized)
         if doc_id is not None:
             doc = _redis_json_get(doc_id)
         else:
-            doc = _redis_json_get(airport_key(normalized))
+            doc = _redis_json_get(airport_key(normalized)) or _airport_by_alias(normalized)
     # Any other length can't match either key shape -- falls through to the
     # same 404 a genuine miss gets, rather than a separate 400.
     if not doc:

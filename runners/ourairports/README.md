@@ -15,11 +15,13 @@ The OurAirports CSV is downloaded whole from a fixed URL (no index page or scrap
 
 Two small companion CSVs — `regions.csv` and `countries.csv`, same host — are also downloaded on every run and turned into `{code: name}` maps (`build_code_name_map()`). `airports.csv`'s `iso_region`/`iso_country` are raw ISO codes with no name column of their own (e.g. `AU-QLD`, `AU`); these maps resolve them to display names (`Queensland`, `Australia`) at stage time. A code with no matching entry in either map (some `iso_region` values are unassigned placeholders, e.g. `US-U-A`) falls back to the raw code rather than going blank.
 
+Each airport whose `icao_code` or `gps_code` column is non-empty and differs from its `ident` also gets a plain-string `airport_alias:{code}` key holding the ident (for example `airport_alias:PFZK` is `Z13`), with the same 14-day TTL. Both codes are aliased when both are set. The prefix is separate from `airport:` so `idx:airport` never sees these keys. A code that is another airport's ident is skipped, and when several airports claim one code the lowest ident wins; the run logs how many were contested. The `us-noaa-awc-metar` runner and the management UI airport lookup use these keys.
+
 ## Columns
 
 | Source column | Imported | Notes |
 |---|---|---|
-| `ident` | ✅ | Filtered to 4-character ICAO codes; non-4-char rows dropped; used as `icao_code` and the Redis key |
+| `ident` | ✅ | 3- or 4-character idents kept, other lengths dropped; used as `icao_code` and the Redis key |
 | `iata_code` | ✅ | → `iata_code`; omitted from the record if blank |
 | `name` | ✅ | → `name`; also used as input to phonic computation |
 | `municipality` | ✅ | → `city`; also used as input to phonic computation |
@@ -32,8 +34,8 @@ Two small companion CSVs — `regions.csv` and `countries.csv`, same host — ar
 | `elevation_ft` | ❌ | Present in source; not read by this runner |
 | `continent` | ❌ | Present in source; not read by this runner |
 | `scheduled_service` | ❌ | Present in source; not read by this runner |
-| `icao_code` | ❌ | Present in source; not read by this runner — the runner instead derives its own `icao_code` from the (4-character-filtered) `ident` column, not from this field |
-| `gps_code` | ❌ | Present in source; not read by this runner |
+| `icao_code` | ✅ | When it differs from `ident`, written as an `airport_alias:{code}` key, not stored on the airport record |
+| `gps_code` | ✅ | When it differs from `ident`, written as an `airport_alias:{code}` key, not stored on the airport record |
 | `local_code` | ❌ | Present in source; not read by this runner |
 | `home_link` | ❌ | Present in source; not read by this runner |
 | `wikipedia_link` | ❌ | Present in source; not read by this runner |

@@ -1351,6 +1351,29 @@ class TestMetar:
         fake_redis.store["airport:KXYZ"] = json.dumps({"icao_code": "KXYZ", "iata_code": "AGI", "name": "IATA"})
         assert client.get("/api/airports/AGI").json()["icao_code"] == "KXYZ"
 
+    def test_alias_lookup_returns_airport_with_metar(self, client, fake_redis):
+        fake_redis.store["airport:Z13"] = json.dumps({"icao_code": "Z13", "name": "Akiachak Airport"})
+        fake_redis.store["airport_alias:PFZK"] = "Z13"
+        _seed_metar(fake_redis, "Z13", -161.43, 60.90, with_airport=False, raw="PFZK RAW")
+        body = client.get("/api/airports/PFZK").json()
+        assert body["name"] == "Akiachak Airport"
+        assert body["metar"]["raw"] == "PFZK RAW"
+
+    def test_direct_match_beats_alias(self, client, fake_redis):
+        fake_redis.store["airport:PFZK"] = json.dumps({"icao_code": "PFZK", "name": "Direct"})
+        fake_redis.store["airport:Z13"] = json.dumps({"icao_code": "Z13", "name": "Akiachak Airport"})
+        fake_redis.store["airport_alias:PFZK"] = "Z13"
+        assert client.get("/api/airports/PFZK").json()["name"] == "Direct"
+
+    def test_three_char_alias_fallback_after_iata_and_direct(self, client, fake_redis):
+        fake_redis.store["airport:Z13"] = json.dumps({"icao_code": "Z13", "name": "Akiachak Airport"})
+        fake_redis.store["airport_alias:ABC"] = "Z13"
+        assert client.get("/api/airports/ABC").json()["icao_code"] == "Z13"
+
+    def test_alias_to_missing_airport_is_404(self, client, fake_redis):
+        fake_redis.store["airport_alias:PFZK"] = "Z13"
+        assert client.get("/api/airports/PFZK").status_code == 404
+
     def test_metar_merges_local_code_airport(self, client, fake_redis):
         self._seed_quincy(fake_redis)
         station = client.get("/api/metar", params={"lat": 30.59, "lon": -84.55}).json()[0]

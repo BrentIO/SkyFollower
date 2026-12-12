@@ -35,7 +35,7 @@ from shared.config import ConfigError, load_config
 from shared.timing import ENRICHMENT_TTL_SECONDS
 from shared.redis_client import build_redis_client
 from shared.ha_discovery import build_ha_device
-from shared.redis_keys import AIRPORT_SEARCH_INDEX, airport_key
+from shared.redis_keys import AIRPORT_SEARCH_INDEX, airport_alias_key, airport_key
 from shared.redis_json import set_json
 from shared.mqtt import build_mqtt_client
 from shared.mqtt_register import publish_register
@@ -65,6 +65,11 @@ CREATE TABLE airports (
     latitude     REAL,
     longitude    REAL,
     phonic       TEXT
+);
+
+CREATE TABLE airport_aliases (
+    alias TEXT PRIMARY KEY,
+    ident TEXT NOT NULL
 );
 """
 
@@ -193,6 +198,7 @@ def stage_data(
     reader = csv.DictReader(io.StringIO(csv_text))
     count = 0
     skipped = 0
+    claims: dict[str, set] = {}
 
     cur = conn.cursor()
     for row in reader:
@@ -231,10 +237,24 @@ def stage_data(
             (icao, iata_code, name, city, region, region_code, country, country_code, latitude, longitude, phonic),
         )
         count += 1
+        for column in ("icao_code", "gps_code"):
+            code = row.get(column, "").strip().upper()
+            if code and code != icao:
+                claims.setdefault(code, set()).add(icao)
+
+    idents = {r[0] for r in cur.execute("SELECT icao_code FROM airports")}
+    contested = 0
+    for code, owners in sorted(claims.items()):
+        if code in idents:
+            continue
+        if len(owners) > 1:
+            contested += 1
+        cur.execute("INSERT INTO airport_aliases (alias, ident) VALUES (?, ?)", (code, min(owners)))
 
     conn.commit()
     logger.info(
-        "Staged %d airports (%d skipped for non-3/4-char ident).", count, skipped
+        "Staged %d airports (%d skipped for non-3/4-char ident), %d aliases (%d claimed by more than one airport).",
+        count, skipped, len(claims) - sum(1 for c in claims if c in idents), contested,
     )
     return conn
 
@@ -305,7 +325,14 @@ def write_to_redis(conn: sqlite3.Connection, r: redis_lib.Redis, ttl: int) -> in
             logger.info("  ... %d records written.", count)
 
     pipe.execute()
-    logger.info("Finished writing %d airport records to Redis.", count)
+
+    aliases = cur.execute("SELECT alias, ident FROM airport_aliases").fetchall()
+    for start in range(0, len(aliases), 10000):
+        pipe = r.pipeline()
+        for alias, ident in aliases[start : start + 10000]:
+            pipe.set(airport_alias_key(alias), ident, ex=ttl)
+        pipe.execute()
+    logger.info("Finished writing %d airport records and %d aliases to Redis.", count, len(aliases))
     return count
 
 

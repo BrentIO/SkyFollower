@@ -32,7 +32,7 @@ from shared.config import ConfigError, load_config
 from shared.timing import METAR_FETCH_TIMEOUT_SECONDS, METAR_TTL_SECONDS
 from shared.redis_client import build_redis_client
 from shared.ha_discovery import build_ha_device
-from shared.redis_keys import METAR_GEO_KEY, airport_key, metar_key
+from shared.redis_keys import METAR_GEO_KEY, airport_alias_key, airport_key, metar_key
 from shared.redis_json import set_json
 from shared.mqtt import build_mqtt_client
 from shared.mqtt_register import publish_register
@@ -172,21 +172,47 @@ def parse_reports(data: bytes) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def normalize_station_ids(reports: list[dict], r) -> list[dict]:
-    """Re-key a K-prefixed station to its airport's own code, only when no
-    airport has the K-prefixed id and one has the unprefixed id."""
-    candidates = [rep["station_id"] for rep in reports if len(rep["station_id"]) == 4 and rep["station_id"][0] == "K"]
-    renames: dict[str, str] = {}
-    for start in range(0, len(candidates), _BATCH_SIZE):
-        batch = candidates[start : start + _BATCH_SIZE]
+    """Re-key a station to its airport's own code, only when no airport has
+    the station id: by alias (OurAirports icao_code/gps_code) first, then a
+    K-prefixed id by its unprefixed airport."""
+    stations = [rep["station_id"] for rep in reports]
+    exact: set[str] = set()
+    for start in range(0, len(stations), _BATCH_SIZE):
+        batch = stations[start : start + _BATCH_SIZE]
         pipe = r.pipeline()
         for station in batch:
-            pipe.json().get(airport_key(station))
-            pipe.json().get(airport_key(station[1:]))
-        results = pipe.execute()
-        for i, station in enumerate(batch):
-            exact, stripped = results[2 * i], results[2 * i + 1]
-            if exact is None and stripped is not None:
-                renames[station] = station[1:]
+            pipe.exists(airport_key(station))
+        exact.update(s for s, found in zip(batch, pipe.execute()) if found is True or found == 1)
+
+    def _batched(items, queue):
+        out = []
+        for start in range(0, len(items), _BATCH_SIZE):
+            batch = items[start : start + _BATCH_SIZE]
+            pipe = r.pipeline()
+            for item in batch:
+                queue(pipe, item)
+            out.extend(pipe.execute())
+        return out
+
+    def _text(value):
+        return value.decode() if isinstance(value, bytes) else value
+
+    missing = [s for s in stations if s not in exact]
+    aliases = {
+        s: _text(v)
+        for s, v in zip(missing, _batched(missing, lambda p, s: p.get(airport_alias_key(s))))
+        if isinstance(_text(v), str) and _text(v)
+    }
+    alias_items = list(aliases.items())
+    live = _batched(alias_items, lambda p, item: p.exists(airport_key(item[1])))
+    renames = {s: target for (s, target), ok in zip(alias_items, live) if ok is True or ok == 1}
+    by_alias = len(renames)
+
+    k_stations = [s for s in missing if s not in renames and len(s) == 4 and s[0] == "K"]
+    found = _batched(k_stations, lambda p, s: p.exists(airport_key(s[1:])))
+    k_renames = {s: s[1:] for s, ok in zip(k_stations, found) if ok is True or ok == 1}
+    renames.update(k_renames)
+    by_k = len(k_renames)
 
     merged: dict[str, dict] = {}
     for rep in reports:
@@ -197,7 +223,7 @@ def normalize_station_ids(reports: list[dict], r) -> list[dict]:
         if not existing or existing["observed_at"] < rep["observed_at"]:
             merged[rep["station_id"]] = rep
     if renames:
-        logger.info("Normalized %d K-prefixed stations to their airport's local code.", len(renames))
+        logger.info("Normalized %d stations to their airport's own code (%d by alias, %d by K prefix).", len(renames), by_alias, by_k)
     return sorted(merged.values(), key=lambda rep: rep["station_id"])
 
 
