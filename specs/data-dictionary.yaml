@@ -4194,6 +4194,38 @@ records:
       center:         { type: object, description: "latitude/longitude from MAP_CENTER_LATITUDE/MAP_CENTER_LONGITUDE; null unless both are set" }
       management_ui:  { type: object, description: "{url} from MAP_MANAGEMENT_UI_URL (an http(s) URL with a host; an invalid value fails startup); null when unset or blank, which hides the frontend's Management UI button" }
 
+  metar_station:
+    description: >
+      Current METAR report per station, written by the us-noaa-awc-metar
+      runner (90-minute TTL; stations are also in the metar:stations geo index).
+      GET /api/metar returns each report under `metar`, merged with its
+      airport record (icao_code, iata_code, name, city, region, country, ...)
+      plus `distance_nm` from the query point, nearest first; a station with
+      no airport record carries icao_code (the station_id) and the report only.
+      GET /api/airports/{code} carries the same `metar` object when a report
+      exists. Omitted fields are absent.
+    storage: Redis
+    redis_key: "metar:{icao_code}"
+    fields:
+      station_id:     { type: string, description: "ICAO station identifier" }
+      lat:            { type: float, description: "Station latitude" }
+      lon:            { type: float, description: "Station longitude" }
+      observed_at:    { type: float, description: "Observation time as epoch seconds" }
+      flight_category: { type: string, description: "VFR, MVFR, IFR or LIFR" }
+      raw:            { type: string, description: "Raw METAR text" }
+      wind_variable:  { type: boolean, description: "True when the wind is variable" }
+      wind_dir_deg:   { type: integer, description: "Wind direction in degrees; absent when variable" }
+      wind_speed_kt:  { type: integer, description: "Wind speed in knots" }
+      wind_gust_kt:   { type: integer, description: "Wind gust in knots" }
+      visibility_sm:  { type: string, description: "Visibility in statute miles, e.g. 10+" }
+      weather:        { type: string, description: "Present-weather string" }
+      clouds:         { type: list, description: "cover and base_ft per cloud layer" }
+      sky_clear:      { type: string, description: "CLR, SKC or CAVOK when the raw report carries it" }
+      temperature_c:  { type: float, description: "Temperature in Celsius" }
+      dewpoint_c:     { type: float, description: "Dewpoint in Celsius" }
+      altimeter_inhg: { type: float, description: "Altimeter setting in inHg" }
+      distance_nm:    { type: float, description: "GET /api/metar only: great-circle distance from the query point in nautical miles; added when served, not stored" }
+
   archive_parquet_index:
     description: >
       Per-flight Parquet index row, written by archive-processor alongside

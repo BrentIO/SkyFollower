@@ -769,7 +769,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AirportRecord'
+                $ref: '#/components/schemas/AirportWithMetar'
         '404':
           description: Not found
           content:
@@ -784,6 +784,71 @@ paths:
                 $ref: '#/components/schemas/ErrorDetail'
         '503':
           description: Search index not ready yet -- data hasn't been loaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetail'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/metar:
+    get:
+      tags:
+      - reference-data
+      summary: Get Metar
+      operationId: get_metar_api_metar_get
+      parameters:
+      - name: lat
+        in: query
+        required: true
+        schema:
+          type: number
+          maximum: 90
+          minimum: -90
+          description: Center latitude
+          title: Lat
+        description: Center latitude
+      - name: lon
+        in: query
+        required: true
+        schema:
+          type: number
+          maximum: 180
+          minimum: -180
+          description: Center longitude
+          title: Lon
+        description: Center longitude
+      - name: radius_nm
+        in: query
+        required: false
+        schema:
+          type: number
+          exclusiveMinimum: 0
+          description: Search radius in nautical miles; capped by METAR_MAX_RADIUS_NM
+          default: 250.0
+          title: Radius Nm
+        description: Search radius in nautical miles; capped by METAR_MAX_RADIUS_NM
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MetarStation'
+                title: Response Get Metar Api Metar Get
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetail'
+        '500':
+          description: Redis error
           content:
             application/json:
               schema:
@@ -1700,6 +1765,243 @@ components:
       - icao_code
       title: AirportRecord
       description: Airport metadata. Stored in Redis at airport:{icao_code}.
+    AirportWithMetar:
+      properties:
+        icao_code:
+          type: string
+          title: ICAO Code
+        iata_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Iata Code
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        region:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Region
+        region_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Region Code
+        country:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Country
+        country_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Country Code
+        latitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Longitude
+        phonic:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phonic
+        metar:
+          anyOf:
+          - $ref: '#/components/schemas/MetarReport'
+          - type: 'null'
+      type: object
+      required:
+      - icao_code
+      title: AirportWithMetar
+    MetarCloud:
+      properties:
+        cover:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cover
+        base_ft:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Base Ft
+      type: object
+      title: MetarCloud
+    MetarReport:
+      properties:
+        station_id:
+          type: string
+          title: Station Id
+        lat:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Lat
+        lon:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Lon
+        observed_at:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Observed At
+        flight_category:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Flight Category
+        raw:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Raw
+        wind_variable:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Wind Variable
+        wind_dir_deg:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Wind Dir Deg
+        wind_speed_kt:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Wind Speed Kt
+        wind_gust_kt:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Wind Gust Kt
+        visibility_sm:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Visibility Sm
+        weather:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Weather
+        clouds:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/MetarCloud'
+            type: array
+          - type: 'null'
+          title: Clouds
+        sky_clear:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Sky Clear
+        temperature_c:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Temperature C
+        dewpoint_c:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Dewpoint C
+        altimeter_inhg:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Altimeter Inhg
+      type: object
+      required:
+      - station_id
+      title: MetarReport
+    MetarStation:
+      properties:
+        icao_code:
+          type: string
+          title: ICAO Code
+        iata_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Iata Code
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        region:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Region
+        region_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Region Code
+        country:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Country
+        country_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Country Code
+        latitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Longitude
+        phonic:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phonic
+        metar:
+          $ref: '#/components/schemas/MetarReport'
+        distance_nm:
+          type: number
+          title: Distance Nm
+      type: object
+      required:
+      - icao_code
+      - metar
+      - distance_nm
+      title: MetarStation
+      description: 'Airport fields are absent for a station with no airport record;
+
+        icao_code then falls back to the report''s station_id.'
     AltitudeCondition:
       properties:
         type:
