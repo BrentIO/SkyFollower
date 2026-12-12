@@ -1519,7 +1519,7 @@ function MapViewInner({ config }: { config: AppConfig }) {
           />
         )}
         {selectedMetar && !selectedAircraft && (
-          <MetarDetailPanel station={selectedMetar} now={metar.now} onClose={() => setMetarId(null)} />
+          <MetarDetailPanel station={selectedMetar} now={metar.now} managementUiUrl={config.managementUiUrl} onClose={() => setMetarId(null)} />
         )}
         {selectedAircraft && (
           <AircraftDetailPanel

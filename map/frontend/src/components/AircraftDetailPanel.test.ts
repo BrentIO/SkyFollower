@@ -202,7 +202,7 @@ describe("route airport lookup button", () => {
     expect(airportBlockSource).toContain('window.open(lookupUrl, "_blank", "noopener,noreferrer")');
   });
 
-  it("leaves the METAR panel unlinked", () => {
-    expect(metarSource).not.toContain("lookupManagementUiUrl");
+  it("passes the management UI URL from the METAR panel", () => {
+    expect(metarSource).toContain("lookupManagementUiUrl={managementUiUrl}");
   });
 });
