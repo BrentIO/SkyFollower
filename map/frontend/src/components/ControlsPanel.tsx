@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PAUSE_ICON, ROUTE_ICON, SETTINGS_ICON, TAGS_ICON, WEATHER_RADAR_ICON } from "../lib/actionIcons";
+import { MANAGEMENT_UI_ICON, PAUSE_ICON, ROUTE_ICON, SETTINGS_ICON, TAGS_ICON, WEATHER_RADAR_ICON } from "../lib/actionIcons";
 import { crosshairSvgMarkup } from "../lib/crosshairIcon";
 import { fullscreenIcon } from "../lib/fullscreen";
 import { MAX_LABEL_Z_INDEX } from "../lib/labelStackOrder";
@@ -73,6 +73,8 @@ export interface ControlsPanelProps {
    * manual control rather than an automatic one. 1 is the no-op default. */
   displayScale: number;
   onDisplayScaleChange: (value: number) => void;
+  /** Operator-configured management UI URL; null hides the button. */
+  managementUiUrl: string | null;
 }
 
 // Top-right floating controls: one unified vertically stacked column mixing
@@ -126,6 +128,7 @@ export function ControlsPanel({
   metarDisabled,
   displayScale,
   onDisplayScaleChange,
+  managementUiUrl,
 }: ControlsPanelProps) {
   // Purely local, transient UI state -- whether the Settings panel is
   // open. Not lifted to MapView/persisted: every value the panel itself
@@ -207,6 +210,15 @@ export function ControlsPanel({
           onClick={() => setSettingsExpanded((prev) => !prev)}
           size="md"
         />
+        {managementUiUrl && (
+          <IconButton
+            label="Management UI"
+            icon={MANAGEMENT_UI_ICON}
+            active={false}
+            onClick={() => window.open(managementUiUrl, "_blank", "noopener,noreferrer")}
+            size="md"
+          />
+        )}
         {settingsExpanded && (
           <SettingsPanel
             onClose={() => setSettingsExpanded(false)}

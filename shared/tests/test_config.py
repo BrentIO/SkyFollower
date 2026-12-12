@@ -656,3 +656,25 @@ class TestBlockHelpers:
         monkeypatch.setenv(name, value)
         with pytest.raises(ConfigError):
             map_config()
+
+    def test_map_config_management_ui_url_defaults_to_none(self):
+        cfg = map_config(ConfigLoader({"MAP_LISTEN_PORT": "30500"}))
+        assert cfg["map_management_ui_url"] is None
+
+    def test_map_config_reads_management_ui_url(self):
+        cfg = map_config(ConfigLoader({
+            "MAP_LISTEN_PORT": "30500",
+            "MAP_MANAGEMENT_UI_URL": "https://10.0.0.5:18443",
+        }))
+        assert cfg["map_management_ui_url"] == "https://10.0.0.5:18443"
+
+    def test_map_config_blank_management_ui_url_is_disabled(self):
+        cfg = map_config(ConfigLoader({"MAP_LISTEN_PORT": "30500", "MAP_MANAGEMENT_UI_URL": "  "}))
+        assert cfg["map_management_ui_url"] is None
+
+    @pytest.mark.parametrize("value", ["10.0.0.5:18443", "ftp://host", "https://", "not a url"])
+    def test_map_config_rejects_invalid_management_ui_url(self, value, monkeypatch):
+        monkeypatch.setenv("MAP_LISTEN_PORT", "30500")
+        monkeypatch.setenv("MAP_MANAGEMENT_UI_URL", value)
+        with pytest.raises(ConfigError, match="MAP_MANAGEMENT_UI_URL"):
+            map_config()

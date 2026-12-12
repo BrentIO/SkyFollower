@@ -20,10 +20,18 @@ export interface AppConfig {
    * also unset/invalid) -- center marker and recenter are simply not
    * shown. */
   center: CenterPoint | null;
+  /** null when MAP_MANAGEMENT_UI_URL is unset on the backend -- no button. */
+  managementUiUrl: string | null;
 }
 
 interface ApiConfigResponse {
   center: CenterPoint | null;
+  management_ui?: { url: string } | null;
+}
+
+interface BackendConfig {
+  center: CenterPoint | null;
+  managementUiUrl: string | null;
 }
 
 function resolveApiBaseUrl(): string {
@@ -62,9 +70,8 @@ function resolveDevCenter(): CenterPoint | null {
   return isValidCenter(center) ? center : null;
 }
 
-async function resolveCenter(apiBaseUrl: string): Promise<CenterPoint | null> {
+async function resolveBackendConfig(apiBaseUrl: string): Promise<BackendConfig> {
   const devCenter = resolveDevCenter();
-  if (devCenter) return devCenter;
 
   try {
     const response = await fetch(`${apiBaseUrl}/api/config`);
@@ -72,10 +79,14 @@ async function resolveCenter(apiBaseUrl: string): Promise<CenterPoint | null> {
       throw new Error(`GET /api/config -> HTTP ${response.status}`);
     }
     const data = (await response.json()) as ApiConfigResponse;
-    return isValidCenter(data.center) ? data.center : null;
+    const url = data.management_ui?.url;
+    return {
+      center: devCenter ?? (isValidCenter(data.center) ? data.center : null),
+      managementUiUrl: typeof url === "string" && url !== "" ? url : null,
+    };
   } catch (err) {
     console.warn("Failed to load /api/config -- center marker/recenter will be unavailable:", err);
-    return null;
+    return { center: devCenter, managementUiUrl: null };
   }
 }
 
@@ -85,7 +96,7 @@ async function resolveCenter(apiBaseUrl: string): Promise<CenterPoint | null> {
 // page load with no frontend rebuild required.
 export async function loadConfig(): Promise<AppConfig> {
   const apiBaseUrl = resolveApiBaseUrl();
-  const center = await resolveCenter(apiBaseUrl);
+  const { center, managementUiUrl } = await resolveBackendConfig(apiBaseUrl);
   if (!center) {
     // eslint has no presence in this project; a plain console.warn is the
     // simplest way to surface a misconfigured deployment without
@@ -102,5 +113,6 @@ export async function loadConfig(): Promise<AppConfig> {
     restProcessorsUrl: `${apiBaseUrl}/api/processors`,
     wsUrl: resolveWsUrl(apiBaseUrl),
     center,
+    managementUiUrl,
   };
 }

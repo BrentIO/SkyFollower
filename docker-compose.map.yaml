@@ -71,6 +71,9 @@ services:
       # frontend bundle at build time. Leave both unset to disable.
       MAP_CENTER_LATITUDE: ${MAP_CENTER_LATITUDE:-}
       MAP_CENTER_LONGITUDE: ${MAP_CENTER_LONGITUDE:-}
+      # Optional -- full http(s):// URL of the management UI. When set, the
+      # frontend shows a button that opens it in a new tab; blank hides it.
+      MAP_MANAGEMENT_UI_URL: ${MAP_MANAGEMENT_UI_URL:-}
       # Optional -- leave MQTT_HOST blank to disable MQTT entirely. When
       # set, this service publishes a minimal Home Assistant presence
       # (discovery + running version + start time) and nothing else; it

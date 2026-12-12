@@ -186,8 +186,9 @@ services:
       ofelia.job-run.runner-ourairports.delete: *ofelia-runner-delete
 
       # Every 15 minutes, unlike the weekly/daily runners: METAR reports are
-      # only useful while current.
-      ofelia.job-run.runner-us-noaa-awc-metar.schedule: "0 */15 * * * *"
+      # only useful while current. Fixed minutes off the quarter-hour so the
+      # upstream server isn't hit at its busiest moments.
+      ofelia.job-run.runner-us-noaa-awc-metar.schedule: "0 7,22,37,52 * * * *"
       ofelia.job-run.runner-us-noaa-awc-metar.image: "ghcr.io/brentio/skyfollower-runner-us-noaa-awc-metar:${SKYFOLLOWER_VERSION:-latest}"
       ofelia.job-run.runner-us-noaa-awc-metar.network: *ofelia-runner-network
       ofelia.job-run.runner-us-noaa-awc-metar.environment: *ofelia-runner-environment

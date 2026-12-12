@@ -6,7 +6,7 @@
 | **Coverage** | Worldwide — the file covers every station the Aviation Weather Center receives; the `us-` prefix marks the US-government source, like `us-faa-registry` |
 | **Data source** | https://aviationweather.gov/data/cache/metars.cache.csv.gz |
 | **Format** | gzipped CSV (fixed URL) |
-| **Run frequency** | Every 15 minutes |
+| **Run frequency** | Every 15 minutes, at minutes 7, 22, 37 and 52 of each hour |
 | **Depends on Mictronics for ICAO hex** | N/A — this runner writes `metar:{icao}` weather records, not aircraft enrichment |
 
 ## How it works

@@ -4216,8 +4216,8 @@ records:
   metar:
     description: >
       One current weather report per station worldwide, from the Aviation
-      Weather Center's metars.cache.csv.gz, written every 15 minutes by the
-      us-noaa-awc-metar runner with a 90-minute TTL. Stations that currently
+      Weather Center's metars.cache.csv.gz, written every 15 minutes (at minutes 7, 22, 37 and 52)
+      by the us-noaa-awc-metar runner with a 90-minute TTL. Stations that currently
       have a report are also members of the metar:stations geo index
       (longitude/latitude), so a radius search is one GEOSEARCH. Station
       names are not stored; they come from airport:{icao}. Omitted fields
@@ -4242,6 +4242,14 @@ records:
       temperature_c:  { type: float, description: "CSV temp_c" }
       dewpoint_c:     { type: float, description: "CSV dewpoint_c" }
       altimeter_inhg: { type: float, description: "CSV altim_in_hg" }
+
+  map_runtime_config:
+    description: >
+      Runtime configuration the map service serves to its frontend over
+      GET /api/config, read from the map host's .env. Nothing is stored.
+    fields:
+      center:         { type: object, description: "latitude/longitude from MAP_CENTER_LATITUDE/MAP_CENTER_LONGITUDE; null unless both are set" }
+      management_ui:  { type: object, description: "{url} from MAP_MANAGEMENT_UI_URL (an http(s) URL with a host; an invalid value fails startup); null when unset or blank, which hides the frontend's Management UI button" }
 
   metar_station:
     description: >
