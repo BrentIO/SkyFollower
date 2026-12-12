@@ -18,6 +18,7 @@ import { MAP_STYLE } from "../lib/maplibreSetup";
 import { categoriesToQuery, type LookupCategory } from "../lib/lookupClassifier";
 import { formatManufacturedDate } from "../lib/manufacturedDate";
 import { countryFlag } from "../lib/countryFlag";
+import { MetarSection } from "../components/MetarSection";
 import { queryFromParam, sanitizeQuery } from "../lib/lookupQuery";
 
 type LookupResult =
@@ -357,6 +358,9 @@ function AirportResultView({ data }: { data: AirportRecord }) {
         </div>
       )}
       {locLine && <div className="text-sm text-slate-500 dark:text-slate-400">{locLine}</div>}
+      <div className="mt-2">
+        <MetarSection metar={data.metar} nowMs={Date.now()} />
+      </div>
     </div>
   );
 }
