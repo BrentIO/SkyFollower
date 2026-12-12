@@ -89,7 +89,7 @@ def _make_csv(*rows: dict) -> str:
             f"{row.get('icao_code', '')},"
             f"{row.get('gps_code', row.get('ident', 'KJFK'))},"
             f"{row.get('iata_code', 'JFK')},"
-            f"{row.get('local_code', 'JFK')},"
+            f"{row.get('local_code', '')},"
             f",,,"
         )
     return "\n".join(lines)
@@ -537,6 +537,27 @@ class TestAliases:
     def test_both_codes_aliased_when_different(self):
         aliases = self._stage({"ident": "AB1", "icao_code": "PAAA", "gps_code": "PBBB", "iata_code": ""})
         assert aliases == {"PAAA": "AB1", "PBBB": "AB1"}
+
+    def test_local_code_aliases_to_ident(self):
+        aliases = self._stage(
+            {"id": "1", "ident": "K4A6", "gps_code": "K4A6", "icao_code": "K4A6", "local_code": "4A6", "iata_code": ""},
+            {"id": "2", "ident": "K4A6X", "local_code": "", "iata_code": ""},
+        )
+        assert aliases == {"4A6": "K4A6"}
+
+    def test_local_code_equal_to_ident_or_other_airport_ident_not_aliased(self):
+        aliases = self._stage(
+            {"id": "1", "ident": "2J9", "local_code": "2J9", "iata_code": ""},
+            {"id": "2", "ident": "KABC", "local_code": "2J9", "iata_code": ""},
+        )
+        assert aliases == {}
+
+    def test_local_code_duplicate_claim_lowest_ident_wins(self):
+        rows = [
+            {"id": "1", "ident": "KZB2", "local_code": "ZZ9", "iata_code": ""},
+            {"id": "2", "ident": "KZA1", "gps_code": "ZZ9", "iata_code": ""},
+        ]
+        assert self._stage(*rows) == {"ZZ9": "KZA1"}
 
     def test_code_equal_to_ident_or_real_airport_not_aliased(self):
         aliases = self._stage(

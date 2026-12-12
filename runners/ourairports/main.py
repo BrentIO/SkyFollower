@@ -237,7 +237,7 @@ def stage_data(
             (icao, iata_code, name, city, region, region_code, country, country_code, latitude, longitude, phonic),
         )
         count += 1
-        for column in ("icao_code", "gps_code"):
+        for column in ("icao_code", "gps_code", "local_code"):
             code = row.get(column, "").strip().upper()
             if code and code != icao:
                 claims.setdefault(code, set()).add(icao)

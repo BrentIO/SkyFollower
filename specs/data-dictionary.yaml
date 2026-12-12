@@ -997,7 +997,7 @@ sources:
     url: "https://davidmegginson.github.io/ourairports-data/airports.csv"
     format: csv
     cadence: weekly_monday
-    notes: "Each non-empty icao_code or gps_code that differs from the ident (and is not itself another airport's ident) is also written as a plain-string airport_alias:{code} key holding the ident, with the same TTL; when several airports claim one code the lowest ident wins;  ICAO codes and 3-character local codes such as 2J9 (other-length idents dropped); a 3-character record keeps its ident as icao_code and has an iata_code only when OurAirports gives it one; stored as Redis JSON via JSON.SET in airport:{icao_code} keys; RediSearch index idx:airport on icao_code and iata_code TagFields; phonic name computed algorithmically from name + municipality fields with optional host-provided phonic_overrides.json override file; iata_code omitted if blank; latitude/longitude stored as floats; iso_region/iso_country are resolved to display names via a {code: name} join against regions.csv/countries.csv (falling back to the raw code on no match, e.g. unassigned placeholders like US-U-A), with the raw codes retained separately as region_code/country_code"
+    notes: "Each non-empty icao_code, gps_code or local_code that differs from the ident (and is not itself another airport's ident) is also written as a plain-string airport_alias:{code} key holding the ident, with the same TTL; when several airports claim one code the lowest ident wins;  ICAO codes and 3-character local codes such as 2J9 (other-length idents dropped); a 3-character record keeps its ident as icao_code and has an iata_code only when OurAirports gives it one; stored as Redis JSON via JSON.SET in airport:{icao_code} keys; RediSearch index idx:airport on icao_code and iata_code TagFields; phonic name computed algorithmically from name + municipality fields with optional host-provided phonic_overrides.json override file; iata_code omitted if blank; latitude/longitude stored as floats; iso_region/iso_country are resolved to display names via a {code: name} join against regions.csv/countries.csv (falling back to the raw code on no match, e.g. unassigned placeholders like US-U-A), with the raw codes retained separately as region_code/country_code"
     files:
       - name: airports.csv
         format: csv
@@ -1006,6 +1006,7 @@ sources:
           iata_code:      IATA 3-character airport code (omitted from record if blank)
           icao_code:      ICAO code when it differs from ident; written as an airport_alias key, not stored on the airport record
           gps_code:       GPS code when it differs from ident; written as an airport_alias key, not stored on the airport record
+          local_code:     FAA/local code when it differs from ident; written as an airport_alias key, not stored on the airport record
           name:           official airport name
           municipality:   city/municipality name (stored as city)
           iso_region:     ISO 3166-2 subdivision code (e.g. AU-QLD; stored verbatim as region_code, and joined against regions.csv to produce region)
@@ -4218,8 +4219,8 @@ records:
   airport_alias:
     description: >
       Alternate code for an airport, written by the ourairports runner for
-      every airport whose OurAirports icao_code or gps_code is non-empty and
-      differs from its ident (for example PFZK for the airport keyed Z13).
+      every airport whose OurAirports icao_code, gps_code or local_code is non-empty and
+      differs from its ident (for example PFZK for the airport keyed Z13, or 4A6 for K4A6).
       A plain string holding the airport's ident, in a separate key prefix
       so idx:airport never indexes it. When several airports claim the same
       code the lowest ident wins; a code that is itself an airport's ident

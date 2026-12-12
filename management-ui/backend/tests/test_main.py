@@ -1359,6 +1359,14 @@ class TestMetar:
         assert body["name"] == "Akiachak Airport"
         assert body["metar"]["raw"] == "PFZK RAW"
 
+    def test_local_code_alias_returns_airport_with_metar(self, client, fake_redis):
+        fake_redis.store["airport:K4A6"] = json.dumps({"icao_code": "K4A6", "name": "Scottsboro Municipal Word Field"})
+        fake_redis.store["airport_alias:4A6"] = "K4A6"
+        _seed_metar(fake_redis, "K4A6", -86.0, 34.69, with_airport=False, raw="K4A6 RAW")
+        body = client.get("/api/airports/4A6").json()
+        assert body["icao_code"] == "K4A6"
+        assert body["metar"]["raw"] == "K4A6 RAW"
+
     def test_direct_match_beats_alias(self, client, fake_redis):
         fake_redis.store["airport:PFZK"] = json.dumps({"icao_code": "PFZK", "name": "Direct"})
         fake_redis.store["airport:Z13"] = json.dumps({"icao_code": "Z13", "name": "Akiachak Airport"})

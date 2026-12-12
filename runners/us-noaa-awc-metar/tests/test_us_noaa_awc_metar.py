@@ -229,6 +229,9 @@ class TestNormalizeStationIds:
     def test_alias_normalizes(self, station, ident):
         assert self._ids([station], {ident}, {station: ident}) == [ident]
 
+    def test_local_code_station_stored_under_airport_ident(self):
+        assert self._ids(["4A6"], {"K4A6"}, {"4A6": "K4A6"}) == ["K4A6"]
+
     def test_alias_beats_k_strip(self):
         assert self._ids(["KABC"], {"ABC", "XYZ"}, {"KABC": "XYZ"}) == ["XYZ"]
 
