@@ -1,6 +1,7 @@
 import * as maplibregl from "maplibre-gl";
 import { mdiMapMarker } from "@mdi/js";
 import { Fragment, type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   getAircraft,
   getAirport,
@@ -17,11 +18,7 @@ import { MAP_STYLE } from "../lib/maplibreSetup";
 import { categoriesToQuery, type LookupCategory } from "../lib/lookupClassifier";
 import { formatManufacturedDate } from "../lib/manufacturedDate";
 import { countryFlag } from "../lib/countryFlag";
-
-// Every lookup type is alphanumeric plus, at most, a space or hyphen (e.g. "VP-CKA"); strips anything else as it's typed/pasted.
-function sanitizeQuery(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9 -]/g, "");
-}
+import { queryFromParam, sanitizeQuery } from "../lib/lookupQuery";
 
 type LookupResult =
   | { tab: "aircraft"; data: AircraftRecord }
@@ -651,11 +648,40 @@ export function LookupView() {
   const [query, setQuery] = useState("");
   const [state, setState] = useState<SearchState>({ status: "idle" });
 
-  async function handleSearch(e: FormEvent) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Last query run, so the URL effect skips one the submit handler already started.
+  const lastRun = useRef<string | null>(null);
+  // Discards a slower, superseded lookup's result.
+  const requestId = useRef(0);
+
+  function handleSearch(e: FormEvent) {
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
+    lastRun.current = trimmed;
+    setSearchParams({ search: trimmed });
+    void runSearch(trimmed);
+  }
 
+  useEffect(() => {
+    const fromUrl = queryFromParam(searchParams.get("search"));
+    if (fromUrl === null) {
+      if (lastRun.current !== null) {
+        lastRun.current = null;
+        requestId.current++;
+        setQuery("");
+        setState({ status: "idle" });
+      }
+      return;
+    }
+    if (fromUrl === lastRun.current) return;
+    lastRun.current = fromUrl;
+    setQuery(fromUrl);
+    void runSearch(fromUrl);
+  }, [searchParams]);
+
+  async function runSearch(trimmed: string) {
+    const id = ++requestId.current;
     const toQuery = categoriesToQuery(trimmed);
 
     setState({ status: "loading" });
@@ -677,6 +703,8 @@ export function LookupView() {
       if (err instanceof ApiError && err.status === 404) continue;
       otherError = err;
     }
+
+    if (id !== requestId.current) return;
 
     if (otherError) {
       showToast("error", otherError instanceof ApiError ? otherError.message : "Lookup failed.");
