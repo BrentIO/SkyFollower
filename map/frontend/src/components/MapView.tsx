@@ -1526,6 +1526,7 @@ function MapViewInner({ config }: { config: AppConfig }) {
             aircraft={selectedAircraft}
             center={config.center}
             onClose={() => setSelected(new Set())}
+            managementUiUrl={config.managementUiUrl}
             isolateActive={isolateEnabled}
             onToggleIsolate={() => setIsolateEnabled((prev) => !prev)}
             onZoomTo={handleZoomTo}

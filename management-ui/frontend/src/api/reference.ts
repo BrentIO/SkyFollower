@@ -1,4 +1,5 @@
 import { apiClient } from "./client";
+import type { MetarReport } from "../lib/metar";
 
 // These endpoints return the raw Redis document (a superset of
 // shared/models.py's record types), so each is typed here as an open record
@@ -6,7 +7,7 @@ import { apiClient } from "./client";
 
 export type AircraftRecord = Record<string, unknown> & { icao_hex: string };
 export type OperatorRecord = Record<string, unknown> & { airline_designator: string };
-export type AirportRecord = Record<string, unknown> & { icao_code: string; name?: string };
+export type AirportRecord = Record<string, unknown> & { icao_code: string; name?: string; metar?: MetarReport };
 
 // origin/destination/stops are absent when the route itself is unknown but
 // its operator prefix still resolves.

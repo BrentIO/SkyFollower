@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BADGE_BASE, BADGE_CLASSES, PILL, PILL_GREEN, PILL_RED, SQUAWK_EMERGENCY_TEXT, TAG_PILL } from "./AircraftDetailPanel";
+import { BADGE_BASE, BADGE_CLASSES, LOOKUP_BUTTON, PILL, PILL_GREEN, PILL_RED, SQUAWK_EMERGENCY_TEXT, TAG_PILL } from "./AircraftDetailPanel";
 // Vite's `?raw` suffix -- the action row is built from four adjacent
 // <ActionButton> JSX call sites, easiest to check for order/props by
 // reading the source text rather than rendering (no jsdom in this project).
@@ -167,5 +167,23 @@ describe("panel size cap and scroll (#2003, width fix #2010, icon-column collisi
     // max-width in a conflict, breaking the "never overflows off-screen"
     // guarantee -- see the rationale comment above the outer div.
     expect(panelSource).not.toMatch(/min-w-(?!0\b)\S/);
+  });
+});
+
+describe("ident lookup button", () => {
+  it("renders the ident as a plain button only when a lookup URL exists", () => {
+    expect(panelSource).toContain("managementUiLookupUrl(managementUiUrl, data.title)");
+    expect(panelSource).toContain('lookupUrl != null ? (');
+    expect(panelSource).toContain('<button type="button" className={LOOKUP_BUTTON}');
+  });
+
+  it("opens the lookup URL in a new tab with noopener,noreferrer", () => {
+    expect(panelSource).toContain('window.open(lookupUrl, "_blank", "noopener,noreferrer")');
+  });
+
+  it("applies no link styling", () => {
+    expect(LOOKUP_BUTTON).toContain("cursor-pointer");
+    expect(LOOKUP_BUTTON).toContain("text-inherit");
+    expect(LOOKUP_BUTTON).not.toMatch(/underline|hover:|text-(blue|sky|indigo)/);
   });
 });
