@@ -1,6 +1,8 @@
 import { MAX_LABEL_Z_INDEX } from "../lib/labelStackOrder";
 import { flightCategoryStyle, metarRows, type MetarStation } from "../lib/metar";
-import { DIVIDER, PILL, SECTION_BAR } from "./AircraftDetailPanel";
+import { buildAirportBlock } from "../lib/aircraftDetail";
+import { DIVIDER } from "./AircraftDetailPanel";
+import { AirportBlock } from "./AirportBlock";
 
 export interface MetarDetailPanelProps {
   station: MetarStation;
@@ -13,6 +15,7 @@ export interface MetarDetailPanelProps {
 // AircraftDetailPanel; only one of the two is open at a time.
 export function MetarDetailPanel({ station, now, onClose }: MetarDetailPanelProps) {
   const category = flightCategoryStyle(station.flight_category);
+  const airport = buildAirportBlock({ ...station, icao_code: station.icao_code ?? station.station_id })!;
   return (
     <div
       className="absolute top-4 left-4 flex max-h-[80vh] w-80 max-w-[calc(100vw-100px)] flex-col overflow-hidden rounded-md bg-white text-slate-900 shadow-md dark:bg-slate-900 dark:text-slate-100"
@@ -20,14 +23,11 @@ export function MetarDetailPanel({ station, now, onClose }: MetarDetailPanelProp
     >
       <div className="flex items-start justify-between gap-3 p-3">
         <div className="min-w-0">
-          <span
-            className={`${PILL} inline-block px-3 py-1 text-xl leading-tight font-bold`}
-            style={{ backgroundColor: category.color, color: category.textColor }}
-            title={category.label}
-          >
-            {station.station_id}
-          </span>
-          {station.name != null && <div className="mt-1 text-sm">{station.name}</div>}
+          <AirportBlock
+            airport={airport}
+            pillStyle={{ backgroundColor: category.color, color: category.textColor }}
+            pillTitle={category.label}
+          />
         </div>
         <button
           type="button"
@@ -51,7 +51,6 @@ export function MetarDetailPanel({ station, now, onClose }: MetarDetailPanelProp
           ))}
         </dl>
         <div className={DIVIDER}>
-          <div className={SECTION_BAR}>Raw METAR</div>
           <div className="px-4 py-2.5 font-mono text-xs break-words">{station.raw}</div>
         </div>
       </div>

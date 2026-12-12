@@ -63,6 +63,7 @@ export interface AirportRef {
   icao_code?: string;
   iata_code?: string;
   name?: string;
+  phonic?: string;
   city?: string;
   region?: string;
   country?: string;

@@ -24,6 +24,7 @@ export interface AirportBlockData {
   icaoCode: string;
   iataCode: string | null;
   name: string | null;
+  phonic: string | null;
   location: string | null;
 }
 
@@ -31,13 +32,14 @@ function nonEmpty(value: string | null | undefined): string | null {
   return value != null && value.trim() !== "" ? value : null;
 }
 
-function buildAirportBlock(airport: AirportRef | null | undefined): AirportBlockData | null {
+export function buildAirportBlock(airport: AirportRef | null | undefined): AirportBlockData | null {
   const icaoCode = nonEmpty(airport?.icao_code);
   if (!icaoCode) return null;
   return {
     icaoCode,
     iataCode: nonEmpty(airport?.iata_code),
     name: nonEmpty(airport?.name),
+    phonic: nonEmpty(airport?.phonic),
     location: airport ? airportLocation(airport) : null,
   };
 }
