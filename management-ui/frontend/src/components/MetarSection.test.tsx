@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { MetarReport } from "../lib/metar";
-import { MetarSection } from "./MetarSection";
+import { FlightCategoryBadge, MetarSection } from "./MetarSection";
 
 const NOW = Date.UTC(2026, 10, 26, 18, 0, 0);
 const report: MetarReport = {
@@ -35,8 +35,17 @@ describe("MetarSection", () => {
     expect(out).not.toContain("Altimeter");
   });
 
-  it("colours the category badge", () => {
-    expect(html(report)).toMatch(/background-color:#dc2626[^>]*>IFR</);
-    expect(html({ ...report, flight_category: undefined })).toContain("Unknown");
+  it("has no standalone METAR heading or category badge of its own", () => {
+    const out = html(report);
+    expect(out).not.toMatch(/>METAR</);
+    expect(out).not.toContain("IFR");
+  });
+});
+
+describe("FlightCategoryBadge", () => {
+  it("colours the badge by category", () => {
+    const badge = (c: string | undefined) => renderToStaticMarkup(<FlightCategoryBadge category={c} />);
+    expect(badge("IFR")).toMatch(/background-color:#dc2626[^>]*>IFR</);
+    expect(badge(undefined)).toContain("Unknown");
   });
 });

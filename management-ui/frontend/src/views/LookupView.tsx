@@ -18,7 +18,7 @@ import { MAP_STYLE } from "../lib/maplibreSetup";
 import { categoriesToQuery, type LookupCategory } from "../lib/lookupClassifier";
 import { formatManufacturedDate } from "../lib/manufacturedDate";
 import { countryFlag } from "../lib/countryFlag";
-import { MetarSection } from "../components/MetarSection";
+import { FlightCategoryBadge, MetarSection } from "../components/MetarSection";
 import { queryFromParam, sanitizeQuery } from "../lib/lookupQuery";
 
 type LookupResult =
@@ -351,6 +351,7 @@ function AirportResultView({ data }: { data: AirportRecord }) {
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{icaoCode}</span>
         {iataCode && <Mono>{iataCode}</Mono>}
+        {data.metar && <FlightCategoryBadge category={data.metar.flight_category} />}
       </div>
       {name && (
         <div className="text-sm text-slate-900 dark:text-slate-100">

@@ -1,5 +1,17 @@
 import { flightCategoryStyle, metarRows, type MetarReport } from "../lib/metar";
 
+export function FlightCategoryBadge({ category: raw }: { category: string | undefined }) {
+  const category = flightCategoryStyle(raw);
+  return (
+    <span
+      className="rounded px-2 py-0.5 text-xs font-semibold"
+      style={{ backgroundColor: category.color, color: category.textColor }}
+    >
+      {category.label}
+    </span>
+  );
+}
+
 export function MetarSection({ metar, nowMs }: { metar?: MetarReport; nowMs: number }) {
   if (!metar) {
     return (
@@ -9,18 +21,8 @@ export function MetarSection({ metar, nowMs }: { metar?: MetarReport; nowMs: num
     );
   }
 
-  const category = flightCategoryStyle(metar.flight_category);
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">METAR</span>
-        <span
-          className="rounded px-2 py-0.5 text-xs font-semibold"
-          style={{ backgroundColor: category.color, color: category.textColor }}
-        >
-          {category.label}
-        </span>
-      </div>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
         {metarRows(metar, nowMs).map(([label, value]) => (
           <div key={label} className="contents">
