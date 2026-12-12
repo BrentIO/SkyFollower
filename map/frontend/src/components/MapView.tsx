@@ -1536,6 +1536,7 @@ function MapViewInner({ config }: { config: AppConfig }) {
           />
         )}
         <ControlsPanel
+          managementUiUrl={config.managementUiUrl}
           historyAll={historyAll}
           onToggleHistoryAll={() => setHistoryAll((prev) => !prev)}
           labelsAll={labelsAll}

@@ -255,6 +255,7 @@ Declining falls through to entering those values by hand. See
 | `MAP_REDIS_PASSWORD` | ❌ | — |
 | `MAP_CENTER_LATITUDE` | ❌ | — |
 | `MAP_CENTER_LONGITUDE` | ❌ | — |
+| `MAP_MANAGEMENT_UI_URL` | ❌ | — |
 | `MQTT_HOST` | ❌ | — |
 | `MQTT_PORT` | ❌ | `1883` |
 | `MQTT_USERNAME` | ❌ | — |
@@ -277,6 +278,12 @@ frontend's "center" marker/recenter reference point -- both optional
 (together, or neither), read at runtime and served to the frontend over
 `GET /api/config` rather than baked into the frontend bundle, so changing
 them takes effect on the next page load with no image rebuild.
+`MAP_MANAGEMENT_UI_URL` is the optional full `http(s)://` URL of the
+management UI (for example `https://10.0.0.5:18443`); when set, the map's
+controls show a Management UI button below Settings that opens it in a new
+tab, and an invalid value fails startup. `scripts/install.sh` fills it in
+automatically when `management-ui` is installed in the same run, and asks for
+it otherwise.
 
 **Migration note:** these were named `MAP_HOME_LATITUDE`/`MAP_HOME_LONGITUDE`
 before this rename. There is no dual-read period -- the old names are no

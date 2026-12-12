@@ -894,6 +894,7 @@ init_shared_conn_globals() {
   SHARED_CONN_MQTT_PORT=""
   SHARED_CONN_MQTT_USERNAME=""
   SHARED_CONN_MQTT_PASSWORD=""
+  SHARED_CONN_MANAGEMENT_UI_HTTPS_PORT=""
 }
 clear_shared_conn_globals() { init_shared_conn_globals; }
 
@@ -1070,6 +1071,7 @@ collect_management_ui_env() {
   SHARED_CONN_MQTT_PASSWORD="$MQTT_PASSWORD"
 
   MANAGEMENT_UI_HTTPS_PORT="$(prompt_int_range MANAGEMENT_UI_HTTPS_PORT "management-ui HTTPS port on this host" "$(existing_env_value_or "$env_file" MANAGEMENT_UI_HTTPS_PORT 18443)" 1 65535)"
+  SHARED_CONN_MANAGEMENT_UI_HTTPS_PORT="$MANAGEMENT_UI_HTTPS_PORT"
 
   generate_self_signed_cert "${role_dir}/data/management-ui/tls" "management-ui" MANAGEMENT_UI_TLS_EXTRA_SAN
 
@@ -1106,6 +1108,14 @@ LOG_LEVEL=info
 ENV_EOF
 }
 
+management_ui_default_url() {
+  local host
+  host="$(detect_lan_ip)"
+  [ -z "$host" ] && host="$(hostname -s 2>/dev/null)"
+  [ -z "$host" ] && host="localhost"
+  printf 'https://%s:%s' "$host" "$SHARED_CONN_MANAGEMENT_UI_HTTPS_PORT"
+}
+
 collect_map_env() {
   local role_dir="$1" env_file="${1}/.env"
   echo "-- ${role_dir} (map) --"
@@ -1133,6 +1143,21 @@ collect_map_env() {
   # neither: leave blank to leave the feature disabled.
   MAP_CENTER_LATITUDE="$(prompt_number_range MAP_CENTER_LATITUDE "Center reference latitude, decimal degrees (blank to disable the center marker/recenter)" "$(existing_env_value "$env_file" MAP_CENTER_LATITUDE)" -90 90 0)"
   MAP_CENTER_LONGITUDE="$(prompt_number_range MAP_CENTER_LONGITUDE "Center reference longitude, decimal degrees (blank to disable the center marker/recenter)" "$(existing_env_value "$env_file" MAP_CENTER_LONGITUDE)" -180 180 0)"
+
+  # Optional -- URL the map's "Management UI" button opens. Defaulted without
+  # a prompt when management-ui is installed in this same run; otherwise
+  # asked for (blank hides the button).
+  if [ -n "${SHARED_CONN_MANAGEMENT_UI_HTTPS_PORT:-}" ]; then
+    local mui_url_default
+    mui_url_default="$(existing_env_value_or "$env_file" MAP_MANAGEMENT_UI_URL "$(management_ui_default_url)")"
+    if [ "$NON_INTERACTIVE" -eq 1 ]; then
+      MAP_MANAGEMENT_UI_URL="${MAP_MANAGEMENT_UI_URL:-$mui_url_default}"
+    else
+      MAP_MANAGEMENT_UI_URL="$mui_url_default"
+    fi
+  else
+    MAP_MANAGEMENT_UI_URL="$(prompt_string MAP_MANAGEMENT_UI_URL "Management UI URL (blank to hide the Management UI button)" "$(existing_env_value "$env_file" MAP_MANAGEMENT_UI_URL)" 0)"
+  fi
 
   # Optional -- leave MQTT_HOST blank to disable MQTT entirely.
   MQTT_HOST="$(prompt_string MQTT_HOST "MQTT broker host (blank to disable Home Assistant presence)" "$(shared_conn_default "$env_file" MQTT_HOST SHARED_CONN_MQTT_HOST)" 0)"
@@ -1171,6 +1196,11 @@ MAP_REDIS_PASSWORD=${MAP_REDIS_PASSWORD}
 # "Return to center"). Leave both blank to disable.
 MAP_CENTER_LATITUDE=${MAP_CENTER_LATITUDE}
 MAP_CENTER_LONGITUDE=${MAP_CENTER_LONGITUDE}
+
+# Optional -- URL of the management UI (e.g. https://10.0.0.5:18443). When
+# set, the map shows a button that opens it in a new tab. Leave blank to
+# hide the button.
+MAP_MANAGEMENT_UI_URL=${MAP_MANAGEMENT_UI_URL}
 
 # Optional -- leave MQTT_HOST blank to disable the Home Assistant presence
 # (discovery + running version + start time). No telemetry is published
