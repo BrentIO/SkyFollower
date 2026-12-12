@@ -2,7 +2,7 @@
 """
 SkyFollower OurAirports Data Runner
 
-Downloads the OurAirports airports CSV, filters to 4-character ICAO codes,
+Downloads the OurAirports airports CSV, keeps 3- and 4-character idents,
 computes a voice-friendly phonic name for each airport, stages records in
 local SQLite, writes airport enrichment data to Redis with a 14-day TTL,
 publishes MQTT completion stats, then exits.
@@ -159,8 +159,8 @@ def download_csv(url: str) -> str:
 # ---------------------------------------------------------------------------
 
 def is_valid_icao(ident: str) -> bool:
-    """Return True if ident is exactly 4 characters (ICAO airport code)."""
-    return len(ident.strip()) == 4
+    """Return True for a 4-character ICAO code or a 3-character local code."""
+    return len(ident.strip()) in (3, 4)
 
 
 def build_code_name_map(csv_text: str) -> dict:
@@ -234,7 +234,7 @@ def stage_data(
 
     conn.commit()
     logger.info(
-        "Staged %d airports (%d skipped for non-4-char ident).", count, skipped
+        "Staged %d airports (%d skipped for non-3/4-char ident).", count, skipped
     )
     return conn
 

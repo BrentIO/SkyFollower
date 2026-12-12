@@ -184,6 +184,63 @@ class TestWrite:
         assert len(r.geo["metar:stations"]) == 2500
 
 
+class _AirportPipe:
+    def __init__(self, airports):
+        self.airports = airports
+        self.keys = []
+
+    def json(self):
+        return self
+
+    def get(self, key):
+        self.keys.append(key)
+
+    def execute(self):
+        return [self.airports.get(k) for k in self.keys]
+
+
+class _AirportRedis:
+    def __init__(self, airports):
+        self.airports = airports
+
+    def pipeline(self):
+        return _AirportPipe(self.airports)
+
+
+def _station(station_id, observed=1):
+    return {"station_id": station_id, "lat": 1.0, "lon": 2.0, "observed_at": observed}
+
+
+class TestNormalizeStationIds:
+    def _ids(self, stations, airports):
+        out = _mod.normalize_station_ids([_station(s) for s in stations], _AirportRedis(airports))
+        return [r["station_id"] for r in out]
+
+    def test_local_code_normalized_raw_untouched(self):
+        report = {**_station("K2J9"), "raw": "K2J9 121853Z"}
+        out = _mod.normalize_station_ids([report], _AirportRedis({"airport:2J9": {"name": "Quincy"}}))
+        assert out[0]["station_id"] == "2J9"
+        assert out[0]["raw"] == "K2J9 121853Z"
+
+    def test_real_icao_with_own_airport_kept(self):
+        airports = {"airport:KATL": {}, "airport:ATL": {}}
+        assert self._ids(["KATL"], airports) == ["KATL"]
+
+    def test_exact_match_kept_for_alaska_and_hawaii(self):
+        assert self._ids(["PANC", "PHNL"], {"airport:PANC": {}, "airport:PHNL": {}}) == ["PANC", "PHNL"]
+
+    def test_k_station_without_any_airport_kept(self):
+        assert self._ids(["K2J9"], {}) == ["K2J9"]
+
+    def test_non_k_stations_untouched_and_never_prefixed(self):
+        airports = {"airport:ABC": {}, "airport:EGLL": {}}
+        assert self._ids(["EGLL", "ABC"], airports) == ["ABC", "EGLL"]
+
+    def test_collision_keeps_latest(self):
+        out = _mod.normalize_station_ids([_station("2J9", 1), _station("K2J9", 5)], _AirportRedis({"airport:2J9": {}}))
+        assert [(r["station_id"], r["observed_at"]) for r in out] == [("2J9", 5)]
+
+
 class TestMain:
     def _run(self, download_side_effect=None, data=b""):
         r = MagicMock()

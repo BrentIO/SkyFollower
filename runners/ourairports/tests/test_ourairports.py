@@ -101,10 +101,10 @@ SAMPLE_CSV = _make_csv(
     {"id": "2", "ident": "EGLL", "name": "London Heathrow Airport",
      "latitude_deg": "51.4706", "longitude_deg": "-0.4619", "elevation_ft": "83",
      "iso_country": "GB", "municipality": "London", "type": "large_airport"},
-    # 3-char ident — should be skipped
-    {"id": "3", "ident": "JFK", "name": "JFK (IATA only)",
-     "latitude_deg": "40.6413", "longitude_deg": "-73.7781", "elevation_ft": "13",
-     "iso_country": "US", "municipality": "New York", "type": "large_airport"},
+    # 3-char local code — kept
+    {"id": "3", "ident": "2J9", "iata_code": "", "name": "Quincy Municipal Airport",
+     "latitude_deg": "30.5978", "longitude_deg": "-84.5565", "elevation_ft": "211",
+     "iso_country": "US", "municipality": "Quincy", "type": "small_airport"},
     # 5-char ident — should be skipped
     {"id": "4", "ident": "KJFKX", "name": "Too Long",
      "latitude_deg": "40.6413", "longitude_deg": "-73.7781", "elevation_ft": "13",
@@ -141,8 +141,8 @@ class TestIsValidIcao:
     def test_4_char_valid(self):
         assert is_valid_icao("KJFK") is True
 
-    def test_3_char_invalid(self):
-        assert is_valid_icao("JFK") is False
+    def test_3_char_valid(self):
+        assert is_valid_icao("2J9") is True
 
     def test_5_char_invalid(self):
         assert is_valid_icao("KJFKX") is False
@@ -258,15 +258,19 @@ class TestStageData:
             conn = stage_data(SAMPLE_CSV, os.path.join(tmpdir, "staging.db"))
             cur = conn.cursor()
             cur.execute("SELECT COUNT(*) FROM airports")
-            assert cur.fetchone()[0] == 2
+            assert cur.fetchone()[0] == 3
             conn.close()
 
-    def test_3char_ident_excluded(self):
+    def test_3char_local_code_kept_without_iata(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             conn = stage_data(SAMPLE_CSV, os.path.join(tmpdir, "staging.db"))
             cur = conn.cursor()
-            cur.execute("SELECT icao_code FROM airports WHERE icao_code = 'JFK'")
-            assert cur.fetchone() is None
+            cur.execute("SELECT * FROM airports WHERE icao_code = '2J9'")
+            row = cur.fetchone()
+            assert row["name"] == "Quincy Municipal Airport"
+            assert row["iata_code"] is None
+            assert build_airport_record(row)["icao_code"] == "2J9"
+            assert "iata_code" not in build_airport_record(row)
             conn.close()
 
     def test_5char_ident_excluded(self):

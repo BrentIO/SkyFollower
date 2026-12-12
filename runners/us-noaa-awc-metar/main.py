@@ -32,7 +32,7 @@ from shared.config import ConfigError, load_config
 from shared.timing import METAR_FETCH_TIMEOUT_SECONDS, METAR_TTL_SECONDS
 from shared.redis_client import build_redis_client
 from shared.ha_discovery import build_ha_device
-from shared.redis_keys import METAR_GEO_KEY, metar_key
+from shared.redis_keys import METAR_GEO_KEY, airport_key, metar_key
 from shared.redis_json import set_json
 from shared.mqtt import build_mqtt_client
 from shared.mqtt_register import publish_register
@@ -165,6 +165,40 @@ def parse_reports(data: bytes) -> list[dict]:
     if not total:
         raise ValueError("METAR file has no reports")
     return sorted(reports.values(), key=lambda r: r["station_id"])
+
+
+# ---------------------------------------------------------------------------
+# Station id normalization
+# ---------------------------------------------------------------------------
+
+def normalize_station_ids(reports: list[dict], r) -> list[dict]:
+    """Re-key a K-prefixed station to its airport's own code, only when no
+    airport has the K-prefixed id and one has the unprefixed id."""
+    candidates = [rep["station_id"] for rep in reports if len(rep["station_id"]) == 4 and rep["station_id"][0] == "K"]
+    renames: dict[str, str] = {}
+    for start in range(0, len(candidates), _BATCH_SIZE):
+        batch = candidates[start : start + _BATCH_SIZE]
+        pipe = r.pipeline()
+        for station in batch:
+            pipe.json().get(airport_key(station))
+            pipe.json().get(airport_key(station[1:]))
+        results = pipe.execute()
+        for i, station in enumerate(batch):
+            exact, stripped = results[2 * i], results[2 * i + 1]
+            if exact is None and stripped is not None:
+                renames[station] = station[1:]
+
+    merged: dict[str, dict] = {}
+    for rep in reports:
+        station = renames.get(rep["station_id"])
+        if station:
+            rep = {**rep, "station_id": station}
+        existing = merged.get(rep["station_id"])
+        if not existing or existing["observed_at"] < rep["observed_at"]:
+            merged[rep["station_id"]] = rep
+    if renames:
+        logger.info("Normalized %d K-prefixed stations to their airport's local code.", len(renames))
+    return sorted(merged.values(), key=lambda rep: rep["station_id"])
 
 
 # ---------------------------------------------------------------------------
@@ -317,7 +351,7 @@ def main() -> None:
     records_imported = 0
 
     try:
-        reports = parse_reports(download(DOWNLOAD_URL))
+        reports = normalize_station_ids(parse_reports(download(DOWNLOAD_URL)), r)
         records_imported = write_to_redis(reports, r, METAR_TTL_SECONDS)
         status = "success"
         logger.info("METAR runner completed successfully. Records imported: %d", records_imported)

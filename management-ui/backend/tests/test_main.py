@@ -1332,6 +1332,32 @@ class TestMetar:
         fake_redis.store["airport:KJFK"] = json.dumps({"icao_code": "KJFK", "name": "JFK"})
         assert "metar" not in client.get("/api/airports/KJFK").json()
 
+    def _seed_quincy(self, fake_redis):
+        fake_redis.store["airport:2J9"] = json.dumps({"icao_code": "2J9", "name": "Quincy Municipal Airport"})
+        _seed_metar(fake_redis, "2J9", -84.55, 30.59, with_airport=False, raw="K2J9 RAW")
+
+    def test_local_code_lookup_attaches_metar(self, client, fake_redis):
+        self._seed_quincy(fake_redis)
+        body = client.get("/api/airports/2J9").json()
+        assert body["name"] == "Quincy Municipal Airport"
+        assert body["metar"]["raw"] == "K2J9 RAW"
+
+    def test_k_prefixed_code_is_not_found(self, client, fake_redis):
+        self._seed_quincy(fake_redis)
+        assert client.get("/api/airports/K2J9").status_code == 404
+
+    def test_iata_match_wins_over_local_code(self, client, fake_redis):
+        fake_redis.store["airport:AGI"] = json.dumps({"icao_code": "AGI", "name": "Local"})
+        fake_redis.store["airport:KXYZ"] = json.dumps({"icao_code": "KXYZ", "iata_code": "AGI", "name": "IATA"})
+        assert client.get("/api/airports/AGI").json()["icao_code"] == "KXYZ"
+
+    def test_metar_merges_local_code_airport(self, client, fake_redis):
+        self._seed_quincy(fake_redis)
+        station = client.get("/api/metar", params={"lat": 30.59, "lon": -84.55}).json()[0]
+        assert station["icao_code"] == "2J9"
+        assert station["name"] == "Quincy Municipal Airport"
+        assert station["metar"]["station_id"] == "2J9"
+
     @pytest.mark.parametrize("params", [
         {"lat": 91, "lon": 0},
         {"lat": -91, "lon": 0},

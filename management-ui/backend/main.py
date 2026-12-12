@@ -1480,14 +1480,18 @@ def get_metar(
     responses={**_NOT_FOUND, **_REDIS_ERROR, **_SEARCH_INDEX_UNAVAILABLE},
 )
 def get_airport(code: str):
+    """A 3-character code is matched against IATA codes first, then against an airport's own 3-character local code (e.g. 2J9); an IATA match wins a collision. A 4-character code is a direct ICAO lookup. The METAR attached is the one stored under the airport's own code."""
     normalized = code.strip().upper()
     doc: Optional[dict] = None
     if len(normalized) == 4:
         doc = _redis_json_get(airport_key(normalized))
     elif len(normalized) == 3:
+        # An IATA match wins over a local-code airport with the same 3 characters.
         doc_id = _search_one(AIRPORT_SEARCH_INDEX, "iata_code", normalized)
         if doc_id is not None:
             doc = _redis_json_get(doc_id)
+        else:
+            doc = _redis_json_get(airport_key(normalized))
     # Any other length can't match either key shape -- falls through to the
     # same 404 a genuine miss gets, rather than a separate 400.
     if not doc:

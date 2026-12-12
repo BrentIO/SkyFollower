@@ -755,6 +755,10 @@ paths:
       tags:
       - reference-data
       summary: Get Airport
+      description: A 3-character code is matched against IATA codes first, then against
+        an airport's own 3-character local code (e.g. 2J9); an IATA match wins a collision.
+        A 4-character code is a direct ICAO lookup. The METAR attached is the one stored
+        under the airport's own code.
       operationId: get_airport_api_airports__code__get
       parameters:
       - name: code

@@ -87,8 +87,8 @@ splice, validate, write-back, not a partial update in Redis itself.
 | `DELETE` | `/api/areas/{identifier}` | Remove one area. `204`, or `404` if not found |
 | `GET` | `/api/aircraft?icao_hex={hex}` or `?registration={reg}` | Aircraft enrichment lookup by one or the other (not both, not neither). `200`, `400`/`422` if both/neither query param is given, `404` if not found, `503` if the backing RediSearch index isn't ready yet (registration lookup only — see below) |
 | `GET` | `/api/operators/{designator}` | One operator's enrichment. `200`, or `404` if not found |
-| `GET` | `/api/airports/{code}` | Airport metadata, plus a `metar` object when the station has a current report, by 4-char ICAO or 3-char IATA code. `200`, `404` if not found, `503` if the backing RediSearch index isn't ready yet (IATA lookup only — see below) |
-| `GET` | `/api/metar?lat=&lon=&radius_nm=` | Current METAR reports for stations within `radius_nm` (default 250, ceiling set by `METAR_MAX_RADIUS_NM`, default 250) of the point, nearest first, each merged with its `airport:{icao}` record (a station with no airport record returns report fields only). `200`, `422` on out-of-range `lat`/`lon` or a `radius_nm` that is non-positive or over the ceiling. Read-only: reads the `metar:{icao}` keys and `metar:stations` index the `us-noaa-awc-metar` runner writes; expired reports are simply absent |
+| `GET` | `/api/airports/{code}` | Airport metadata, plus a `metar` object when the station has a current report, by 4-char ICAO code, 3-char IATA code, or an airport's own 3-char local code (e.g. `2J9`). A 3-char code is matched against IATA first, so an IATA match wins when a local code collides with it. No `K` is ever added or removed; the `metar` is read from `metar:{the airport's code}`. `200`, `404` if not found, `503` if the backing RediSearch index isn't ready yet (IATA lookup only — see below) |
+| `GET` | `/api/metar?lat=&lon=&radius_nm=` | Current METAR reports for stations within `radius_nm` (default 250, ceiling set by `METAR_MAX_RADIUS_NM`, default 250) of the point, nearest first, each merged with its `airport:{station_id}` record (a station with no airport record returns report fields only). `200`, `422` on out-of-range `lat`/`lon` or a `radius_nm` that is non-positive or over the ceiling. Read-only: reads the `metar:{icao}` keys and `metar:stations` index the `us-noaa-awc-metar` runner writes; expired reports are simply absent |
 | `GET` | `/api/routes/{ident}` | Route lookup by flight ident, with best-effort operator enrichment. `200` (route + operator, or operator-only with `origin`/`destination`/`stops` omitted if only the ICAO airline-designator prefix resolves), or `404` if neither resolves |
 
 Both `Rule` and `Area` require `identifier` (routing key, no spaces —
@@ -104,7 +104,7 @@ The registration-based `/api/aircraft` lookup and the IATA-code branch of
 `main.py`); their `503` above is the safety net described in [Reference-Data
 Search Index Bootstrap](#reference-data-search-index-bootstrap) below, not
 an error you should normally see in practice. `icao_hex`-based aircraft
-lookups and 4-char-ICAO airport lookups are plain Redis key reads and never
+lookups and 4-char-ICAO airport lookups (and a 3-char code that matches no IATA code) are plain Redis key reads and never
 return `503`.
 
 Every successful write recomputes the full array/collection, computes a
