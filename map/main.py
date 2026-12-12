@@ -597,7 +597,9 @@ def get_config() -> dict:
     center = None
     if latitude is not None and longitude is not None:
         center = {"latitude": latitude, "longitude": longitude}
-    return {"center": center}
+    management_ui_url = _cfg.get("map_management_ui_url")
+    management_ui = {"url": management_ui_url} if management_ui_url else None
+    return {"center": center, "management_ui": management_ui}
 
 
 @app.websocket("/ws")

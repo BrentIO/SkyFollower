@@ -158,3 +158,68 @@ class TestUpgradeMigration:
         content = env.read_text()
         assert "MANAGEMENT_UI_HTTPS_PORT" not in content
         assert "MAP_HTTPS_PORT" not in content
+
+
+class TestMapManagementUiUrl:
+    def _run(self, tmp_path: Path, *, mui_port: str, non_interactive: int, env_file_body: str | None = None,
+             env: dict[str, str] | None = None, prompt_input: str = "") -> subprocess.CompletedProcess:
+        block = _extract_function("collect_map_env")
+        start = block.index("  # Optional -- URL the map's")
+        end = block.index("  # Optional -- leave MQTT_HOST blank to disable MQTT entirely.")
+        snippet = block[start:end]
+        env_file = tmp_path / ".env"
+        if env_file_body is not None:
+            env_file.write_text(env_file_body)
+        script = (
+            "set -eu\n"
+            + "\n".join(_extract_function(n) for n in (
+                "existing_env_value", "existing_env_value_or", "record_problem", "prompt_string",
+                "management_ui_default_url",
+            ))
+            + f"\nNON_INTERACTIVE={non_interactive}\nPROBLEMS_FILE={tmp_path / 'p'!s}\n"
+            + "detect_lan_ip() { echo 10.0.0.5; }\n"
+            + f"SHARED_CONN_MANAGEMENT_UI_HTTPS_PORT={mui_port!r}\n"
+            + f"env_file={env_file!s}\n"
+            + "t() {\n" + snippet + "}\nt\n"
+            + 'printf "%s" "$MAP_MANAGEMENT_UI_URL"\n'
+        )
+        import os
+        return subprocess.run(
+            ["bash", "-c", script], capture_output=True, text=True,
+            env={**os.environ, **(env or {})}, input=prompt_input,
+        )
+
+    def test_same_run_defaults_to_this_host_and_management_ui_port_without_prompting(self, tmp_path):
+        result = self._run(tmp_path, mui_port="18443", non_interactive=0)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "https://10.0.0.5:18443"
+
+    def test_same_run_preserves_existing_value(self, tmp_path):
+        result = self._run(tmp_path, mui_port="18443", non_interactive=0,
+                           env_file_body="MAP_MANAGEMENT_UI_URL=https://mui.example:9443\n")
+        assert result.stdout == "https://mui.example:9443"
+
+    def test_same_run_non_interactive_env_override(self, tmp_path):
+        result = self._run(tmp_path, mui_port="18443", non_interactive=1,
+                           env={"MAP_MANAGEMENT_UI_URL": "https://override:1"})
+        assert result.stdout == "https://override:1"
+
+    def test_non_interactive_without_management_ui_reads_env_and_is_optional(self, tmp_path):
+        result = self._run(tmp_path, mui_port="", non_interactive=1,
+                           env={"MAP_MANAGEMENT_UI_URL": "https://other:18443"})
+        assert result.stdout == "https://other:18443"
+        blank = self._run(tmp_path, mui_port="", non_interactive=1, env={"MAP_MANAGEMENT_UI_URL": ""})
+        assert blank.stdout == ""
+        assert not (tmp_path / "p").exists() or (tmp_path / "p").read_text() == ""
+
+    def test_not_selected_prompt_is_optional_and_prefilled_from_existing_env(self, tmp_path):
+        block = _extract_function("collect_map_env")
+        assert 'prompt_string MAP_MANAGEMENT_UI_URL "Management UI URL (blank to hide the Management UI button)" "$(existing_env_value "$env_file" MAP_MANAGEMENT_UI_URL)" 0' in block
+
+    def test_written_to_env_with_comment(self):
+        block = _extract_function("collect_map_env")
+        assert "MAP_MANAGEMENT_UI_URL=${MAP_MANAGEMENT_UI_URL}" in block
+
+    def test_management_ui_publishes_its_port_for_map(self):
+        assert "SHARED_CONN_MANAGEMENT_UI_HTTPS_PORT=\"$MANAGEMENT_UI_HTTPS_PORT\"" in _extract_function("collect_management_ui_env")
+        assert "SHARED_CONN_MANAGEMENT_UI_HTTPS_PORT=\"\"" in _extract_function("init_shared_conn_globals")

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import os
+from urllib.parse import urlparse
 from typing import Callable, Optional
 
 
@@ -354,6 +355,14 @@ def map_config(loader: Optional[ConfigLoader] = None) -> dict:
             f"MAP_CENTER_LONGITUDE must be between -180 and 180 (got {center_longitude!r})"
         )
         center_longitude = None
+    management_ui_url = loader.string("MAP_MANAGEMENT_UI_URL", "").strip()
+    if management_ui_url:
+        parsed = urlparse(management_ui_url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            loader.problems.append(
+                f"MAP_MANAGEMENT_UI_URL must be an http(s):// URL with a host (got {management_ui_url!r})"
+            )
+            management_ui_url = ""
     for legacy in ("MAP_STALE_SECONDS", "MAP_HIDE_SECONDS", "MAP_EVICT_SECONDS"):
         if loader._environ.get(legacy, "").strip():
             logger.warning(
@@ -366,6 +375,7 @@ def map_config(loader: Optional[ConfigLoader] = None) -> dict:
         "map_https_port": loader.integer("MAP_HTTPS_PORT", 19443),
         "map_center_latitude": center_latitude,
         "map_center_longitude": center_longitude,
+        "map_management_ui_url": management_ui_url or None,
     }
     if own:
         loader.raise_for_problems()

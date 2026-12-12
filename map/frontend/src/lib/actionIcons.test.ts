@@ -3,6 +3,7 @@ import {
   DISPLAY_SCALE_ICON,
   FOLLOW_ICON,
   ISOLATE_ICON,
+  MANAGEMENT_UI_ICON,
   MAXIMIZE_ICON,
   MINIMIZE_ICON,
   PAUSE_ICON,
@@ -182,5 +183,19 @@ describe("DISPLAY_SCALE_ICON", () => {
   it("is visually distinct from MAXIMIZE_ICON/MINIMIZE_ICON (different geometry, not identical paths)", () => {
     expect(DISPLAY_SCALE_ICON.paths?.map((p) => p.d)).not.toEqual(MAXIMIZE_ICON.paths?.map((p) => p.d));
     expect(DISPLAY_SCALE_ICON.paths?.map((p) => p.d)).not.toEqual(MINIMIZE_ICON.paths?.map((p) => p.d));
+  });
+});
+
+// Byte-for-byte from lucide-icons/lucide's icons/layout-dashboard.svg.
+describe("MANAGEMENT_UI_ICON", () => {
+  it("is Lucide's layout-dashboard glyph (four rects)", () => {
+    expect(MANAGEMENT_UI_ICON.rects).toEqual([
+      { x: 3, y: 3, width: 7, height: 9, rx: 1 },
+      { x: 14, y: 3, width: 7, height: 5, rx: 1 },
+      { x: 14, y: 12, width: 7, height: 9, rx: 1 },
+      { x: 3, y: 16, width: 7, height: 5, rx: 1 },
+    ]);
+    expect(MANAGEMENT_UI_ICON.paths).toBeUndefined();
+    expect(MANAGEMENT_UI_ICON.circles).toBeUndefined();
   });
 });

@@ -4186,6 +4186,14 @@ records:
       dewpoint_c:     { type: float, description: "CSV dewpoint_c" }
       altimeter_inhg: { type: float, description: "CSV altim_in_hg" }
 
+  map_runtime_config:
+    description: >
+      Runtime configuration the map service serves to its frontend over
+      GET /api/config, read from the map host's .env. Nothing is stored.
+    fields:
+      center:         { type: object, description: "latitude/longitude from MAP_CENTER_LATITUDE/MAP_CENTER_LONGITUDE; null unless both are set" }
+      management_ui:  { type: object, description: "{url} from MAP_MANAGEMENT_UI_URL (an http(s) URL with a host; an invalid value fails startup); null when unset or blank, which hides the frontend's Management UI button" }
+
   archive_parquet_index:
     description: >
       Per-flight Parquet index row, written by archive-processor alongside

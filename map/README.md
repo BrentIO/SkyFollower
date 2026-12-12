@@ -87,6 +87,7 @@ host's `.env`.
 | `MAP_REDIS_PASSWORD` | ❌ | — | Optional, unlike core's `REDIS_PASSWORD` -- see [Why `MAP_REDIS_PASSWORD` is optional](#why-map_redis_password-is-optional) below |
 | `MAP_CENTER_LATITUDE` | ❌ | — | Centered reference point ("center") for the frontend's on-map marker, initial camera position, and "Return to center" button. Both required together, or neither -- without them the map still renders, just without a center marker/recenter target. Read at runtime and served to the frontend over `GET /api/config` (see [Frontend Configuration](#frontend-configuration) below) -- **not** a Vite build-time value, so changing it takes effect on the next page load with no image rebuild |
 | `MAP_CENTER_LONGITUDE` | ❌ | — | |
+| `MAP_MANAGEMENT_UI_URL` | ❌ | — | Full `http(s)://` URL of the management UI (e.g. `https://10.0.0.5:18443`). When set, the controls column shows a Management UI button directly below Settings that opens it in a new tab; blank or unset hides the button. An invalid value fails startup. `scripts/install.sh` defaults it to this host's management-ui port when that role is installed in the same run, and otherwise asks |
 | `MQTT_HOST` | ❌ | — | Leave unset to disable MQTT entirely (see [MQTT and Home Assistant](#mqtt-and-home-assistant) below) |
 | `MQTT_PORT` | ❌ | `1883` | |
 | `MQTT_USERNAME` | ❌ | — | Optional MQTT auth; leave unset for an anonymous broker |
@@ -493,11 +494,14 @@ flat top-level object with named sub-keys, so a later addition doesn't
 need a breaking shape change:
 
 ```json
-{ "center": { "latitude": 33.9425, "longitude": -118.4081 } }
+{
+  "center": { "latitude": 33.9425, "longitude": -118.4081 },
+  "management_ui": { "url": "https://10.0.0.5:18443" }
+}
 ```
 
-or `{ "center": null }` when `MAP_CENTER_LATITUDE`/`MAP_CENTER_LONGITUDE` are
-unset. See [Configuration](#configuration) above and `src/lib/config.ts`
+`center` is `null` when `MAP_CENTER_LATITUDE`/`MAP_CENTER_LONGITUDE` are
+unset, and `management_ui` is `null` when `MAP_MANAGEMENT_UI_URL` is unset. See [Configuration](#configuration) above and `src/lib/config.ts`
 under [Frontend](#frontend-frontend) below.
 
 ## Range Outline
@@ -906,7 +910,7 @@ one generic marker.
 
 `src/lib/config.ts`'s `loadConfig()` fetches `GET /api/config` (see
 [REST API](#rest-api) above) once at page load for the "center" reference
-point -- a runtime value read from this service's own `MAP_CENTER_LATITUDE`/
+point and the optional management UI URL -- runtime values read from this service's own `MAP_CENTER_LATITUDE`/
 `MAP_CENTER_LONGITUDE` (see [Configuration](#configuration) above), not a
 Vite build-time value. Changing it on the backend takes effect on the next
 page load; no frontend rebuild required.

@@ -1322,6 +1322,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProcessorRosterResponse'
+  /api/config:
+    get:
+      tags:
+      - config
+      summary: Get Config
+      description: Served by the map service (map/main.py), not this file's
+        management-ui backend -- included here so the whole system's REST
+        surface has one spec. Runtime configuration for the frontend. `center`
+        is null unless MAP_CENTER_LATITUDE/LONGITUDE are both set;
+        `management_ui` is null unless MAP_MANAGEMENT_UI_URL is set, and a
+        non-null value makes the frontend show its Management UI button.
+      operationId: get_config_api_config_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  center:
+                    type: object
+                    nullable: true
+                    properties:
+                      latitude:
+                        type: number
+                      longitude:
+                        type: number
+                  management_ui:
+                    type: object
+                    nullable: true
+                    properties:
+                      url:
+                        type: string
+                        example: https://10.0.0.5:18443
   /api/range-outline:
     get:
       tags:

@@ -81,14 +81,13 @@ describe("loadConfig -- center, fetched from GET /api/config", () => {
 });
 
 describe("loadConfig -- dev-only VITE_CENTER_LATITUDE/LONGITUDE fallback", () => {
-  it("prefers the dev env override over the network fetch when both are set", async () => {
+  it("prefers the dev env override over the backend's center when both are set", async () => {
     vi.stubEnv("VITE_CENTER_LATITUDE", "1.5");
     vi.stubEnv("VITE_CENTER_LONGITUDE", "2.5");
 
     const config = await loadConfig();
 
     expect(config.center).toEqual({ latitude: 1.5, longitude: 2.5 });
-    expect(fetch).not.toHaveBeenCalled();
   });
 });
 
@@ -116,5 +115,32 @@ describe("loadConfig -- apiBaseUrl/restFlightsUrl/wsUrl", () => {
     expect(config.restProcessorsUrl).toBe("http://map-host:8080/api/processors");
     expect(config.wsUrl).toBe("ws://map-host:8080/ws");
     expect(fetch).toHaveBeenCalledWith("http://map-host:8080/api/config");
+  });
+});
+
+describe("loadConfig -- managementUiUrl, fetched from GET /api/config", () => {
+  it("resolves the URL when management_ui is set", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(
+        JSON.stringify({ center: null, management_ui: { url: "https://10.0.0.5:18443" } }),
+        { status: 200 },
+      ),
+    );
+    expect((await loadConfig()).managementUiUrl).toBe("https://10.0.0.5:18443");
+  });
+
+  it("is null when management_ui is null or absent", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(JSON.stringify({ center: null, management_ui: null }), { status: 200 }),
+    );
+    expect((await loadConfig()).managementUiUrl).toBeNull();
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ center: null }), { status: 200 }));
+    expect((await loadConfig()).managementUiUrl).toBeNull();
+  });
+
+  it("is null when the fetch fails", async () => {
+    vi.mocked(fetch).mockRejectedValue(new Error("down"));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await loadConfig()).managementUiUrl).toBeNull();
   });
 });

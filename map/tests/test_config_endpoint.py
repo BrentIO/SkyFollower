@@ -20,7 +20,8 @@ def test_get_config_reports_center_when_both_coordinates_set(monkeypatch):
         {"map_center_latitude": 33.9425, "map_center_longitude": -118.4081},
     )
     assert map_main.get_config() == {
-        "center": {"latitude": 33.9425, "longitude": -118.4081}
+        "center": {"latitude": 33.9425, "longitude": -118.4081},
+        "management_ui": None,
     }
 
 
@@ -32,7 +33,7 @@ def test_get_config_reports_null_center_when_unset(monkeypatch):
         "_cfg",
         {"map_center_latitude": None, "map_center_longitude": None},
     )
-    assert map_main.get_config() == {"center": None}
+    assert map_main.get_config() == {"center": None, "management_ui": None}
 
 
 def test_get_config_reports_null_center_when_only_one_coordinate_set(monkeypatch):
@@ -43,11 +44,21 @@ def test_get_config_reports_null_center_when_only_one_coordinate_set(monkeypatch
         "_cfg",
         {"map_center_latitude": 33.9425, "map_center_longitude": None},
     )
-    assert map_main.get_config() == {"center": None}
+    assert map_main.get_config() == {"center": None, "management_ui": None}
 
 
 def test_get_config_tolerates_missing_keys_entirely(monkeypatch):
     """Defensive: even if `_cfg` were built without map_config() (e.g. a
     future refactor), missing keys must not raise -- center is simply null."""
     monkeypatch.setattr(map_main, "_cfg", {})
-    assert map_main.get_config() == {"center": None}
+    assert map_main.get_config() == {"center": None, "management_ui": None}
+
+
+def test_get_config_reports_management_ui_url_when_set(monkeypatch):
+    monkeypatch.setattr(map_main, "_cfg", {"map_management_ui_url": "https://10.0.0.5:18443"})
+    assert map_main.get_config()["management_ui"] == {"url": "https://10.0.0.5:18443"}
+
+
+def test_get_config_reports_null_management_ui_when_blank(monkeypatch):
+    monkeypatch.setattr(map_main, "_cfg", {"map_management_ui_url": None})
+    assert map_main.get_config()["management_ui"] is None

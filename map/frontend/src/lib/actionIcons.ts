@@ -180,3 +180,12 @@ export const SETTINGS_ICON: IconSpec = {
   ],
   circles: [{ cx: 12, cy: 12, r: 3 }],
 };
+
+export const MANAGEMENT_UI_ICON: IconSpec = {
+  rects: [
+    { x: 3, y: 3, width: 7, height: 9, rx: 1 },
+    { x: 14, y: 3, width: 7, height: 5, rx: 1 },
+    { x: 14, y: 12, width: 7, height: 9, rx: 1 },
+    { x: 3, y: 16, width: 7, height: 5, rx: 1 },
+  ],
+};

@@ -428,3 +428,23 @@ describe("outer column wrapper -- #1953: every button pinned above every InfoBox
     expect(controlsPanelSource).not.toMatch(/zIndex:\s*1001/);
   });
 });
+
+describe("Management UI button", () => {
+  it("renders only when managementUiUrl is set, directly after Settings", () => {
+    const settingsIndex = controlsPanelSource.indexOf('label="Settings"');
+    const guardIndex = controlsPanelSource.indexOf("{managementUiUrl && (");
+    const buttonIndex = controlsPanelSource.indexOf('label="Management UI"');
+    expect(guardIndex).toBeGreaterThan(settingsIndex);
+    expect(buttonIndex).toBeGreaterThan(guardIndex);
+    expect(controlsPanelSource).toContain("managementUiUrl: string | null;");
+  });
+
+  it("is a momentary action: never active, opens the URL in a new tab with noopener,noreferrer", () => {
+    const index = controlsPanelSource.indexOf('label="Management UI"');
+    const callSite = controlsPanelSource.slice(index, index + 350);
+    expect(callSite).toContain("icon={MANAGEMENT_UI_ICON}");
+    expect(callSite).toContain("active={false}");
+    expect(callSite).toContain('window.open(managementUiUrl, "_blank", "noopener,noreferrer")');
+    expect(callSite).toContain('size="md"');
+  });
+});
