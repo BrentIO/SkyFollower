@@ -29,7 +29,7 @@ describe("MetarDetailPanel", () => {
   it("shares one airport block with the route section", () => {
     expect(panelSource).toContain("<AirportBlock");
     expect(aircraftSource).toContain("<AirportBlock");
-    expect(blockSource).toContain('<span className="italic"> "{airport.phonic}"</span>');
+    expect(blockSource).toContain('<div className="text-sm italic">"{airport.phonic}"</div>');
   });
 
   it("shows the spoken name with the airport name when the record has one", () => {

@@ -21,12 +21,8 @@ export function AirportBlock({ airport, pillClass = "", pillStyle, pillTitle }: 
           <span className="font-mono text-sm text-slate-700 dark:text-slate-300">{airport.iataCode}</span>
         )}
       </div>
-      {airport.name != null && (
-        <div className="mt-1 text-sm">
-          {airport.name}
-          {airport.phonic != null && <span className="italic"> "{airport.phonic}"</span>}
-        </div>
-      )}
+      {airport.name != null && <div className="mt-1 text-sm">{airport.name}</div>}
+      {airport.phonic != null && <div className="text-sm italic">"{airport.phonic}"</div>}
       {airport.location != null && (
         <div className="text-sm text-slate-500 dark:text-slate-400">{airport.location}</div>
       )}
