@@ -110,6 +110,14 @@ def icao_countries_key() -> str:
     return "lookup:icao-countries"
 
 
+METAR_GEO_KEY = "metar:geo"
+
+
+def metar_key(icao_code: str) -> str:
+    """Current METAR report for a station. metar:{icao_code}"""
+    return f"metar:{icao_code.upper()}"
+
+
 def airport_key(icao_code: str) -> str:
     """Airport metadata record. airport:{icao_code}"""
     return f"airport:{icao_code.upper()}"

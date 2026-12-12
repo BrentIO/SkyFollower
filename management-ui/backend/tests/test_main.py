@@ -111,6 +111,7 @@ class FakeRedis:
 
     def __init__(self):
         self.store: dict[str, str] = {}
+        self.geo: dict[str, dict] = {}
         self.get_error: Exception | None = None
         self.set_error: Exception | None = None
         self._scripts: dict[str, str] = {}
@@ -157,6 +158,24 @@ class FakeRedis:
 
     def json(self):
         return _FakeJson(self)
+
+    def geoadd(self, key, values):
+        self.geo.setdefault(key, {})
+        for i in range(0, len(values), 3):
+            self.geo[key][values[i + 2]] = (values[i], values[i + 1])
+
+    def geosearch(self, name, longitude, latitude, radius, unit, sort, withdist):
+        if self.get_error:
+            raise self.get_error
+        import math
+        hits = []
+        for member, (lon, lat) in self.geo.get(name, {}).items():
+            p1, p2 = math.radians(latitude), math.radians(lat)
+            a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon - longitude) / 2) ** 2
+            dist = 6372.8 * 2 * math.asin(math.sqrt(a))
+            if dist <= radius:
+                hits.append((member, dist))
+        return sorted(hits, key=lambda h: h[1])
 
     def script_load(self, script: str) -> str:
         sha = hashlib.sha1(script.encode()).hexdigest()
@@ -1264,6 +1283,75 @@ class TestOperatorLookup:
     def test_miss_returns_404(self, client):
         resp = client.get("/api/operators/ZZZ")
         assert resp.status_code == 404
+
+
+def _seed_metar(fake_redis, icao, lon, lat, with_airport=True, **fields):
+    fake_redis.geoadd("metar:geo", (lon, lat, icao))
+    fake_redis.store[f"metar:{icao}"] = json.dumps(
+        {"station_id": icao, "lat": lat, "lon": lon, "flight_category": "VFR", "raw": f"{icao} RAW", **fields}
+    )
+    if with_airport:
+        fake_redis.store[f"airport:{icao}"] = json.dumps(
+            {"icao_code": icao, "iata_code": icao[1:], "name": f"{icao} Intl", "city": "City"}
+        )
+
+
+class TestMetar:
+    def test_radius_filter_and_nearest_first(self, client, fake_redis):
+        _seed_metar(fake_redis, "KJFK", -73.78, 40.64)
+        _seed_metar(fake_redis, "KEWR", -74.17, 40.69)
+        _seed_metar(fake_redis, "KLAX", -118.41, 33.94)
+        resp = client.get("/api/metar", params={"lat": 40.64, "lon": -73.78, "radius_nm": 100})
+        assert resp.status_code == 200
+        assert [s["icao_code"] for s in resp.json()] == ["KJFK", "KEWR"]
+        assert resp.json()[0]["distance_nm"] < resp.json()[1]["distance_nm"]
+
+    def test_merge_matches_airport_endpoint(self, client, fake_redis):
+        _seed_metar(fake_redis, "KJFK", -73.78, 40.64)
+        station = client.get("/api/metar", params={"lat": 40.64, "lon": -73.78}).json()[0]
+        airport = client.get("/api/airports/KJFK").json()
+        for key in ("icao_code", "iata_code", "name", "city"):
+            assert station[key] == airport[key]
+        assert station["metar"] == airport["metar"]
+        assert station["metar"]["raw"] == "KJFK RAW"
+
+    def test_station_without_airport_record(self, client, fake_redis):
+        _seed_metar(fake_redis, "KXYZ", -73.78, 40.64, with_airport=False)
+        station = client.get("/api/metar", params={"lat": 40.64, "lon": -73.78}).json()[0]
+        assert station["icao_code"] == "KXYZ"
+        assert "name" not in station
+        assert station["metar"]["station_id"] == "KXYZ"
+
+    def test_expired_report_absent(self, client, fake_redis):
+        _seed_metar(fake_redis, "KJFK", -73.78, 40.64)
+        del fake_redis.store["metar:KJFK"]
+        assert client.get("/api/metar", params={"lat": 40.64, "lon": -73.78}).json() == []
+        assert "metar" not in client.get("/api/airports/KJFK").json()
+
+    def test_airport_without_report_omits_metar(self, client, fake_redis):
+        fake_redis.store["airport:KJFK"] = json.dumps({"icao_code": "KJFK", "name": "JFK"})
+        assert "metar" not in client.get("/api/airports/KJFK").json()
+
+    @pytest.mark.parametrize("params", [
+        {"lat": 91, "lon": 0},
+        {"lat": -91, "lon": 0},
+        {"lat": 0, "lon": 181},
+        {"lat": 0, "lon": -181},
+        {"lat": 0, "lon": 0, "radius_nm": 0},
+        {"lat": 0, "lon": 0, "radius_nm": -5},
+        {"lat": 0, "lon": 0, "radius_nm": 251},
+        {"lat": 0},
+        {"lat": "x", "lon": 0},
+    ])
+    def test_validation_rejected(self, client, params):
+        assert client.get("/api/metar", params=params).status_code == 422
+
+    def test_radius_at_ceiling_accepted(self, client):
+        assert client.get("/api/metar", params={"lat": 0, "lon": 0, "radius_nm": 250}).status_code == 200
+
+    def test_redis_error(self, client, fake_redis):
+        fake_redis.get_error = ui_main.redis_lib.RedisError("boom")
+        assert client.get("/api/metar", params={"lat": 0, "lon": 0}).status_code == 500
 
 
 class TestAirportLookup:

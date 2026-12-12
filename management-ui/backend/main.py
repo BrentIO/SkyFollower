@@ -62,6 +62,7 @@ from shared.redis_keys import (  # noqa: E402
     AIRCRAFT_MICTRONICS_SEARCH_INDEX,
     AIRCRAFT_REGISTRY_SEARCH_INDEX,
     AIRPORT_SEARCH_INDEX,
+    METAR_GEO_KEY,
     airport_key,
     archive_search_index_key,
     archive_search_key,
@@ -69,6 +70,7 @@ from shared.redis_keys import (  # noqa: E402
     config_areas_version_key,
     config_rules_key,
     config_rules_version_key,
+    metar_key,
     normalize_flight_ident,
     operator_key,
     rule_trigger_day_key,
@@ -1390,10 +1392,92 @@ def get_operator(designator: str):
     return JSONResponse(content=doc)
 
 
+class MetarCloud(BaseModel):
+    cover: Optional[str] = None
+    base_ft: Optional[int] = None
+
+
+class MetarReport(BaseModel):
+    station_id: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    observed_at: Optional[float] = None
+    flight_category: Optional[str] = None
+    raw: Optional[str] = None
+    wind_variable: Optional[bool] = None
+    wind_dir_deg: Optional[int] = None
+    wind_speed_kt: Optional[int] = None
+    wind_gust_kt: Optional[int] = None
+    visibility_sm: Optional[str] = None
+    weather: Optional[str] = None
+    clouds: Optional[list[MetarCloud]] = None
+    sky_clear: Optional[str] = None
+    temperature_c: Optional[float] = None
+    dewpoint_c: Optional[float] = None
+    altimeter_inhg: Optional[float] = None
+
+
+class AirportWithMetar(AirportRecord):
+    metar: Optional[MetarReport] = None
+
+
+class MetarStation(AirportRecord):
+    """Airport fields are absent for a station with no airport record;
+    icao_code then falls back to the report's station_id."""
+
+    metar: MetarReport
+    distance_nm: float
+
+
+_METAR_DEFAULT_RADIUS_NM = 250.0
+_METAR_MAX_RADIUS_NM = float(os.environ.get("METAR_MAX_RADIUS_NM", "250"))
+_KM_PER_NM = 1.852
+
+
+def _metar_get(icao_code: str) -> Optional[dict]:
+    raw = _redis_get(metar_key(icao_code))
+    return json.loads(raw) if raw else None
+
+
+@app.get(
+    "/api/metar",
+    tags=["reference-data"],
+    response_model=list[MetarStation],
+    response_model_exclude_none=True,
+    responses={**_VALIDATION_ERROR, **_REDIS_ERROR},
+)
+def get_metar(
+    lat: float = FastAPIQuery(ge=-90, le=90, description="Center latitude"),
+    lon: float = FastAPIQuery(ge=-180, le=180, description="Center longitude"),
+    radius_nm: float = FastAPIQuery(
+        default=_METAR_DEFAULT_RADIUS_NM, gt=0, description="Search radius in nautical miles; capped by METAR_MAX_RADIUS_NM"
+    ),
+):
+    if radius_nm > _METAR_MAX_RADIUS_NM:
+        raise HTTPException(status_code=422, detail=f"radius_nm must not exceed {_METAR_MAX_RADIUS_NM:g}")
+    try:
+        hits = _redis.geosearch(
+            METAR_GEO_KEY, longitude=lon, latitude=lat,
+            radius=radius_nm * _KM_PER_NM, unit="km", sort="ASC", withdist=True,
+        )
+    except redis_lib.RedisError as exc:
+        raise HTTPException(status_code=500, detail=f"Redis error: {exc}") from exc
+    stations = []
+    for member, dist_km in hits:
+        icao = member.decode() if isinstance(member, bytes) else member
+        report = _metar_get(icao)
+        if not report:
+            continue
+        station = _redis_json_get(airport_key(icao)) or {"icao_code": icao}
+        stations.append({**station, "metar": report, "distance_nm": round(float(dist_km) / _KM_PER_NM, 1)})
+    return stations
+
+
 @app.get(
     "/api/airports/{code}",
     tags=["reference-data"],
-    response_model=AirportRecord,
+    response_model=AirportWithMetar,
+    response_model_exclude_none=True,
     responses={**_NOT_FOUND, **_REDIS_ERROR, **_SEARCH_INDEX_UNAVAILABLE},
 )
 def get_airport(code: str):
@@ -1409,6 +1493,9 @@ def get_airport(code: str):
     # same 404 a genuine miss gets, rather than a separate 400.
     if not doc:
         raise HTTPException(status_code=404, detail=f"No airport data found for '{code}'")
+    report = _metar_get(doc["icao_code"]) if doc.get("icao_code") else None
+    if report:
+        doc = {**doc, "metar": report}
     return JSONResponse(content=doc)
 
 
