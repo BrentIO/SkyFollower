@@ -47,6 +47,7 @@ export interface AircraftInfo {
 // intentionally-narrow convention as AircraftInfo above.
 
 export interface OperatorInfo {
+  airline_designator?: string;
   name?: string;
   callsign?: string;
   country?: string;

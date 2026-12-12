@@ -3,6 +3,7 @@ import { BADGE_BASE, BADGE_CLASSES, LOOKUP_BUTTON, PILL, PILL_GREEN, PILL_RED, S
 // Vite's `?raw` suffix -- the action row is built from four adjacent
 // <ActionButton> JSX call sites, easiest to check for order/props by
 // reading the source text rather than rendering (no jsdom in this project).
+import { managementUiLookupUrl } from "../lib/managementUiLink";
 import panelSource from "./AircraftDetailPanel.tsx?raw";
 
 // Rather than render the panel, these assert the exact Tailwind class
@@ -185,5 +186,26 @@ describe("ident lookup button", () => {
     expect(LOOKUP_BUTTON).toContain("cursor-pointer");
     expect(LOOKUP_BUTTON).toContain("text-inherit");
     expect(LOOKUP_BUTTON).not.toMatch(/underline|hover:|text-(blue|sky|indigo)/);
+  });
+});
+
+describe("operator block lookup button", () => {
+  it("builds the URL from the airline designator and only wraps when it resolves", () => {
+    expect(panelSource).toContain("managementUiLookupUrl(managementUiUrl, data.operator.airlineDesignator)");
+    expect(panelSource).toContain("operatorLookupUrl != null ? (");
+  });
+
+  it("wraps the whole block in a block-level, full-width LOOKUP_BUTTON that opens a new tab", () => {
+    expect(panelSource).toContain("className={`${LOOKUP_BUTTON} block w-full`}");
+    expect(panelSource).toContain('window.open(operatorLookupUrl, "_blank", "noopener,noreferrer")');
+  });
+
+  it("resolves the opened URL with the designator encoded", () => {
+    expect(managementUiLookupUrl("https://ui.example/", "FDY")).toBe("https://ui.example/lookup?search=FDY");
+    expect(managementUiLookupUrl("https://ui.example", "A/B")).toBe("https://ui.example/lookup?search=A%2FB");
+  });
+
+  it("yields no URL when unconfigured, so the block stays unlinked", () => {
+    expect(managementUiLookupUrl(null, "FDY")).toBeNull();
   });
 });

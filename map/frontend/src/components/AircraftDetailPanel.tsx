@@ -114,6 +114,8 @@ export function AircraftDetailPanel({
   const flag = data.countryCode != null ? countryFlag(data.countryCode) : null;
   const hasHeaderSubline = data.registration != null || data.icaoHex != null;
   const lookupUrl = data.title != null ? managementUiLookupUrl(managementUiUrl, data.title) : null;
+  const operatorLookupUrl =
+    data.operator?.airlineDesignator != null ? managementUiLookupUrl(managementUiUrl, data.operator.airlineDesignator) : null;
   const hasBadges = data.military || data.specialLivery != null;
 
   return (
@@ -208,13 +210,30 @@ export function AircraftDetailPanel({
         <div className={DIVIDER}>
           <div className={SECTION_BAR}>Operator</div>
           <div className="px-4 py-2.5 text-right">
-            {data.operator.name != null && <div className="text-sm font-medium">{data.operator.name}</div>}
-            {data.operator.callsign != null && (
-              <div className="mt-0.5 text-xs italic">&quot;{data.operator.callsign}&quot;</div>
-            )}
-            {data.operator.country != null && (
-              <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{data.operator.country}</div>
-            )}
+            {(() => {
+              const content = (
+                <>
+                  {data.operator.name != null && <div className="text-sm font-medium">{data.operator.name}</div>}
+                  {data.operator.callsign != null && (
+                    <div className="mt-0.5 text-xs italic">&quot;{data.operator.callsign}&quot;</div>
+                  )}
+                  {data.operator.country != null && (
+                    <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{data.operator.country}</div>
+                  )}
+                </>
+              );
+              return operatorLookupUrl != null ? (
+                <button
+                  type="button"
+                  className={`${LOOKUP_BUTTON} block w-full`}
+                  onClick={() => window.open(operatorLookupUrl, "_blank", "noopener,noreferrer")}
+                >
+                  {content}
+                </button>
+              ) : (
+                content
+              );
+            })()}
           </div>
         </div>
       )}
