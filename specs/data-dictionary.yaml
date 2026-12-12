@@ -997,15 +997,16 @@ sources:
     url: "https://davidmegginson.github.io/ourairports-data/airports.csv"
     format: csv
     cadence: weekly_monday
-    notes: "Each non-empty icao_code or gps_code that differs from the ident (and is not itself another airport's ident) is also written as a plain-string airport_alias:{code} key holding the ident, with the same TTL; when several airports claim one code the lowest ident wins;  ICAO codes and 3-character local codes such as 2J9 (other-length idents dropped); a 3-character record keeps its ident as icao_code and has an iata_code only when OurAirports gives it one; stored as Redis JSON via JSON.SET in airport:{icao_code} keys; RediSearch index idx:airport on icao_code and iata_code TagFields; phonic name computed algorithmically from name + municipality fields with optional host-provided phonic_overrides.json override file; iata_code omitted if blank; latitude/longitude stored as floats; iso_region/iso_country are resolved to display names via a {code: name} join against regions.csv/countries.csv (falling back to the raw code on no match, e.g. unassigned placeholders like US-U-A), with the raw codes retained separately as region_code/country_code"
+    notes: "an airport whose ident is not four letters is keyed by its local_code when usable (K4A6 is airport:4A6, lowest ident keeping a contested code), and its ident, icao_code and gps_code are written as plain-string airport_alias:{code} keys holding the canonical identifier, with the same TTL, none shadowing an airport key;  ICAO codes and 3-character local codes such as 2J9 (other-length idents dropped); a 3-character record keeps its ident as icao_code and has an iata_code only when OurAirports gives it one; stored as Redis JSON via JSON.SET in airport:{icao_code} keys; RediSearch index idx:airport on icao_code and iata_code TagFields; phonic name computed algorithmically from name + municipality fields with optional host-provided phonic_overrides.json override file; iata_code omitted if blank; latitude/longitude stored as floats; iso_region/iso_country are resolved to display names via a {code: name} join against regions.csv/countries.csv (falling back to the raw code on no match, e.g. unassigned placeholders like US-U-A), with the raw codes retained separately as region_code/country_code"
     files:
       - name: airports.csv
         format: csv
         columns:
-          ident:          4-character ICAO airport code or 3-character local code (primary key; other lengths dropped)
+          ident:          airport ident, 3 or 4 characters (other lengths dropped); the key when exactly four letters or when no usable local_code exists
           iata_code:      IATA 3-character airport code (omitted from record if blank)
-          icao_code:      ICAO code when it differs from ident; written as an airport_alias key, not stored on the airport record
-          gps_code:       GPS code when it differs from ident; written as an airport_alias key, not stored on the airport record
+          icao_code:      ICAO code when it differs from the canonical identifier; written as an airport_alias key, not stored on the airport record
+          gps_code:       GPS code when it differs from the canonical identifier; written as an airport_alias key, not stored on the airport record
+          local_code:     FAA local code; the key of an airport whose ident is not four letters, when it differs from ident and is not already taken
           name:           official airport name
           municipality:   city/municipality name (stored as city)
           iso_region:     ISO 3166-2 subdivision code (e.g. AU-QLD; stored verbatim as region_code, and joined against regions.csv to produce region)
@@ -1028,7 +1029,7 @@ sources:
     url: "https://aviationweather.gov/data/cache/metars.cache.csv.gz"
     format: csv_gzip
     cadence: every_15_minutes
-    notes: "Every station in the file is kept (no radius filter); the latest report per station wins; rows without a station id, coordinates or observation time are dropped; a file missing expected columns or with no rows is a failure and nothing is written; each metar:{icao} key has a 90-minute TTL reset on every write; the metar:stations geo index (GEOADD, lon/lat) is rebuilt in a temporary key and renamed over the live one each run, with the same 90-minute TTL; station names are not stored (read from airport:{icao}); a station with no airport of its own id whose code is an airport_alias:{code} key pointing at an existing airport is stored under that airport's ident, otherwise a 4-character K-prefixed station with no airport of its own id, for which an airport with the unprefixed code exists is stored under the unprefixed code (metar:2J9, station_id 2J9, geo member 2J9, raw text unchanged), and a K is never added or any other station re-keyed"
+    notes: "Every station in the file is kept (no radius filter); the latest report per station wins; rows without a station id, coordinates or observation time are dropped; a file missing expected columns or with no rows is a failure and nothing is written; each metar:{icao} key has a 90-minute TTL reset on every write; the metar:stations geo index (GEOADD, lon/lat) is rebuilt in a temporary key and renamed over the live one each run, with the same 90-minute TTL; station names are not stored (read from airport:{icao}); a station with no airport of its own id whose code is an airport_alias:{code} key pointing at an existing airport is stored under that airport's identifier, otherwise a 4-character K-prefixed station with no airport of its own id, for which an airport with the unprefixed code exists is stored under the unprefixed code (metar:2J9, station_id 2J9, geo member 2J9, raw text unchanged), and a K is never added or any other station re-keyed"
     files:
       - name: metars.cache.csv.gz
         format: csv_gzip
@@ -4095,7 +4096,7 @@ records:
     fields:
       icao_code:
         type: string
-        description: "Airport identifier, the OurAirports ident; primary key. A true ICAO code only when it is four letters (e.g. KATL); otherwise an FAA local code or a weather-service station name such as 2J9 or K4A6, which contain digits and are not ICAO codes. The field name is historical. A 3-character code that equals another airport's IATA code is reached by that IATA code first in the lookup API"
+        description: "Airport identifier, primary key: a four-letter code (e.g. KATL) or an FAA local code (e.g. 2J9, 4A6). It is the OurAirports ident when that is exactly four letters [A-Z]; otherwise the local_code when non-empty, different from the ident and not already another airport's key; otherwise the ident. A 3-character code that equals another airport's IATA code is reached by that IATA code first in the lookup API"
         persisted: true
         sources:
           - source: ourairports
@@ -4217,18 +4218,19 @@ records:
 
   airport_alias:
     description: >
-      Alternate code for an airport, written by the ourairports runner for
-      every airport whose OurAirports icao_code or gps_code is non-empty and
-      differs from its ident (for example PFZK for the airport keyed Z13).
-      A plain string holding the airport's ident, in a separate key prefix
-      so idx:airport never indexes it. When several airports claim the same
-      code the lowest ident wins; a code that is itself an airport's ident
-      is not aliased. Used by the airport lookup API and by the
+      Alternate code for an airport, written by the ourairports runner: the
+      OurAirports ident of an airport stored under its local code (K4A6 for
+      the airport keyed 4A6), and every non-empty icao_code or gps_code that
+      differs from the airport's identifier (PFZK for the airport keyed Z13).
+      A plain string holding the airport's identifier, in a separate key
+      prefix so idx:airport never indexes it. A code that is itself an
+      airport key is not aliased; on a duplicate claim the first wins, ident
+      aliases first. Used by the airport lookup API and by the
       us-noaa-awc-metar runner when it normalizes station ids.
     storage: Redis
     redis_key: "airport_alias:{code}"
     fields:
-      value: { type: string, description: "The airport's ident, i.e. the {icao_code} of airport:{icao_code}" }
+      value: { type: string, description: "The airport's identifier, i.e. the {icao_code} of airport:{icao_code}" }
 
   metar:
     description: >

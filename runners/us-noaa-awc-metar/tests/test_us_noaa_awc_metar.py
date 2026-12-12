@@ -229,6 +229,11 @@ class TestNormalizeStationIds:
     def test_alias_normalizes(self, station, ident):
         assert self._ids([station], {ident}, {station: ident}) == [ident]
 
+    def test_k_ident_station_stored_under_local_code_raw_untouched(self):
+        report = {**_station("K4A6"), "raw": "METAR K4A6 121853Z"}
+        out = _mod.normalize_station_ids([report], _AirportRedis({"4A6"}, {"K4A6": "4A6"}))
+        assert (out[0]["station_id"], out[0]["raw"]) == ("4A6", "METAR K4A6 121853Z")
+
     def test_alias_beats_k_strip(self):
         assert self._ids(["KABC"], {"ABC", "XYZ"}, {"KABC": "XYZ"}) == ["XYZ"]
 

@@ -11,17 +11,17 @@
 
 ## How it works
 
-The OurAirports CSV is downloaded whole from a fixed URL (no index page or scraping involved) and parsed with `csv.DictReader`. Rows are filtered to those whose `ident` is 4 or 3 characters. The ident is stored as the record's `icao_code` field, which is the airport identifier: a true ICAO code only when it is four letters (`KATL`), otherwise an FAA local code or weather-service station name such as `2J9` or `K4A6`, which contain digits and are not ICAO codes. `iata_code` is set only when the airport has its own; other lengths are dropped and staged into a fresh local SQLite database (the file is deleted and recreated on every run) before being bulk-written to Redis in batches of 10,000. Each staged row also gets a computed `phonic` field — a voice-friendly spoken name — via `compute_phonic()`, which supports a host-provided JSON override file for exact per-airport overrides (see below).
+The OurAirports CSV is downloaded whole from a fixed URL (no index page or scraping involved) and parsed with `csv.DictReader`. Rows are filtered to those whose `ident` is 3 or 4 characters; other lengths are dropped. Each airport is stored under a canonical identifier, held in the record's `icao_code` field: the airport identifier, a four-letter code (e.g. `KATL`) or an FAA local code (e.g. `2J9`, `4A6`). The canonical identifier is the `ident` when it is exactly four letters `[A-Z]`; otherwise the `local_code` when it is non-empty, differs from the `ident` and is not another airport's `ident` or key (so `K4A6` is stored as `airport:4A6`); otherwise the `ident` (`2J9`, `00AA`). When several airports claim one local code the lowest `ident` keeps it and the run logs the collision count. `iata_code` is set only when the airport has its own. Records are staged into a fresh local SQLite database (the file is deleted and recreated on every run) before being bulk-written to Redis in batches of 10,000. Each staged row also gets a computed `phonic` field — a voice-friendly spoken name — via `compute_phonic()`, which supports a host-provided JSON override file for exact per-airport overrides (see below).
 
 Two small companion CSVs — `regions.csv` and `countries.csv`, same host — are also downloaded on every run and turned into `{code: name}` maps (`build_code_name_map()`). `airports.csv`'s `iso_region`/`iso_country` are raw ISO codes with no name column of their own (e.g. `AU-QLD`, `AU`); these maps resolve them to display names (`Queensland`, `Australia`) at stage time. A code with no matching entry in either map (some `iso_region` values are unassigned placeholders, e.g. `US-U-A`) falls back to the raw code rather than going blank.
 
-Each airport whose `icao_code` or `gps_code` column is non-empty and differs from its `ident` also gets a plain-string `airport_alias:{code}` key holding the ident (for example `airport_alias:PFZK` is `Z13`), with the same 14-day TTL. Both codes are aliased when both are set. The prefix is separate from `airport:` so `idx:airport` never sees these keys. A code that is another airport's ident is skipped, and when several airports claim one code the lowest ident wins; the run logs how many were contested. The `us-noaa-awc-metar` runner and the management UI airport lookup use these keys.
+Aliases are written as plain-string `airport_alias:{code}` keys holding the canonical identifier, with the same 14-day TTL: the `ident` of an airport stored under its local code (`airport_alias:K4A6` is `4A6`), and every non-empty `icao_code` or `gps_code` column value that differs from the canonical identifier (`airport_alias:PFZK` is `Z13`). The prefix is separate from `airport:` so `idx:airport` never sees these keys. A code that is itself an airport's key is not aliased, and when several airports claim one code the first claim wins, with the `ident` aliases taking priority; the run logs the duplicate-claim count. The `us-noaa-awc-metar` runner and the management UI airport lookup use these keys.
 
 ## Columns
 
 | Source column | Imported | Notes |
 |---|---|---|
-| `ident` | ✅ | 3- or 4-character idents kept, other lengths dropped; used as `icao_code` and the Redis key |
+| `ident` | ✅ | 3- or 4-character idents kept, other lengths dropped; the `icao_code` and Redis key unless a `local_code` replaces it (see above) |
 | `iata_code` | ✅ | → `iata_code`; omitted from the record if blank |
 | `name` | ✅ | → `name`; also used as input to phonic computation |
 | `municipality` | ✅ | → `city`; also used as input to phonic computation |
@@ -34,9 +34,9 @@ Each airport whose `icao_code` or `gps_code` column is non-empty and differs fro
 | `elevation_ft` | ❌ | Present in source; not read by this runner |
 | `continent` | ❌ | Present in source; not read by this runner |
 | `scheduled_service` | ❌ | Present in source; not read by this runner |
-| `icao_code` | ✅ | When it differs from `ident`, written as an `airport_alias:{code}` key, not stored on the airport record |
-| `gps_code` | ✅ | When it differs from `ident`, written as an `airport_alias:{code}` key, not stored on the airport record |
-| `local_code` | ❌ | Present in source; not read by this runner |
+| `icao_code` | ✅ | When it differs from the canonical identifier, written as an `airport_alias:{code}` key, not stored on the airport record |
+| `gps_code` | ✅ | When it differs from the canonical identifier, written as an `airport_alias:{code}` key, not stored on the airport record |
+| `local_code` | ✅ | Becomes the `icao_code` and Redis key of an airport whose `ident` is not four letters, when it differs from the `ident` and is not already taken |
 | `home_link` | ❌ | Present in source; not read by this runner |
 | `wikipedia_link` | ❌ | Present in source; not read by this runner |
 | `keywords` | ❌ | Present in source; not read by this runner |
