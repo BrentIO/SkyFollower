@@ -223,6 +223,16 @@ component library, to keep dependencies minimal for ARM builds.
   syntax-highlighted editor) alongside a persistent column-reference
   legend, since the whole point of that field is writing SQL against
   exact column names from memory.
+- `views/LookupView.tsx` — reference-data lookup (aircraft, operator,
+  airport, route). Deep-linkable: `/lookup?search=<query>` (URL-encoded, e.g.
+  `/lookup?search=VQ-BLW` or `?search=ICAO%20hex`) fills the search box and
+  runs the search on load, exactly as if typed and submitted. The value goes
+  through the same character filter as typing (letters, digits, space,
+  hyphen); an empty or fully-filtered value leaves the view idle. A manual
+  search writes `?search=<query>` back to the address bar, so the URL is
+  always shareable and Back/Forward step through searches. nginx's
+  `try_files $uri /index.html` fallback is an internal redirect, so the
+  query string reaches the app intact.
 
 Client-side validation (`validateRule`/`validateCondition` in `RuleForm.tsx`)
 mirrors `message-processor/rules_engine.py`'s per-type checks as a fast-fail
