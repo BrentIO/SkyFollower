@@ -1,7 +1,7 @@
 import { MAX_LABEL_Z_INDEX } from "../lib/labelStackOrder";
 import { flightCategoryStyle, metarRows, type MetarStation } from "../lib/metar";
 import { buildAirportBlock } from "../lib/aircraftDetail";
-import { DIVIDER, SECTION_BAR } from "./AircraftDetailPanel";
+import { DIVIDER } from "./AircraftDetailPanel";
 import { AirportBlock } from "./AirportBlock";
 
 export interface MetarDetailPanelProps {
@@ -51,7 +51,6 @@ export function MetarDetailPanel({ station, now, onClose }: MetarDetailPanelProp
           ))}
         </dl>
         <div className={DIVIDER}>
-          <div className={SECTION_BAR}>Raw METAR</div>
           <div className="px-4 py-2.5 font-mono text-xs break-words">{station.raw}</div>
         </div>
       </div>
