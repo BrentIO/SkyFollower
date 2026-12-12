@@ -9,7 +9,7 @@ from map.metar_proxy import MetarProxy, build_ssl_context, flatten_station
 
 def _entry(icao="KATL", **extra):
     return {
-        "icao_code": icao, "iata_code": "ATL", "name": "Hartsfield-Jackson", "city": "Atlanta",
+        "icao_code": icao, "iata_code": "ATL", "name": "Hartsfield-Jackson", "phonic": "Atlanta Hartsfield Jackson", "city": "Atlanta",
         "region": "US-GA", "country": "US", "type": "large_airport", "distance_nm": 12.3,
         "metar": {"station_id": icao, "lat": 33.6, "lon": -84.4, "observed_at": 1000.0, "raw": "KATL 1Z"},
         **extra,
@@ -34,6 +34,7 @@ def test_flatten_merges_airport_fields_and_report():
     assert station["station_id"] == "KATL"
     assert station["name"] == "Hartsfield-Jackson"
     assert station["city"] == "Atlanta" and station["iata_code"] == "ATL"
+    assert station["phonic"] == "Atlanta Hartsfield Jackson"
     assert station["raw"] == "KATL 1Z" and station["lat"] == 33.6
     assert station["station_priority"] == 0
 

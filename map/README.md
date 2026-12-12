@@ -645,7 +645,7 @@ stations.
 Returns `max_age_seconds` and a `stations` array. Reports observed more than
 90 minutes ago are left out by the browser. Each station merges the management UI's airport
 record with its report: `station_id`, `lat`, `lon`, `observed_at` (epoch seconds)
-and `raw`, the airport fields `icao_code`, `iata_code`, `name`, `city`, `region`
+and `raw`, the airport fields `icao_code`, `iata_code`, `name`, `phonic`, `city`, `region`
 and `country` when the airport is known, a `station_priority` derived from the
 airport type (large `0`, medium `1`, small `2`, anything else `3`), plus whichever of these the
 report has: `flight_category` (`VFR`, `MVFR`, `IFR` or `LIFR`),

@@ -24,7 +24,7 @@ logger = logging.getLogger("map.metar")
 
 RADIUS_NM = 250
 
-_AIRPORT_FIELDS = ("icao_code", "iata_code", "name", "city", "region", "country")
+_AIRPORT_FIELDS = ("icao_code", "iata_code", "name", "phonic", "city", "region", "country")
 _TYPE_PRIORITY = {"large_airport": 0, "medium_airport": 1, "small_airport": 2}
 _OTHER_TYPE_PRIORITY = 3
 
