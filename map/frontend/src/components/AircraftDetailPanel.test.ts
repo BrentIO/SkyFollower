@@ -205,3 +205,19 @@ describe("registration lookup button", () => {
     expect(managementUiLookupUrl("", "VQ-BLW")).toBeNull();
   });
 });
+
+describe("icao hex lookup button", () => {
+  it("renders the hex as a plain button only when a lookup URL exists", () => {
+    expect(panelSource).toContain("managementUiLookupUrl(managementUiUrl, data.icaoHex)");
+    expect(panelSource).toContain("hexLookupUrl != null ? (");
+  });
+
+  it("opens the hex lookup URL in a new tab with noopener,noreferrer", () => {
+    expect(panelSource).toContain('window.open(hexLookupUrl, "_blank", "noopener,noreferrer")');
+  });
+
+  it("builds /lookup?search=<hex> and is null when unconfigured", () => {
+    expect(managementUiLookupUrl("https://ui.example", "A8AE7F")).toBe("https://ui.example/lookup?search=A8AE7F");
+    expect(managementUiLookupUrl(null, "A8AE7F")).toBeNull();
+  });
+});
