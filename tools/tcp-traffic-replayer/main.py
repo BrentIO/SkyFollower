@@ -44,6 +44,14 @@ PROGRESS_INTERVAL_SECONDS = 5
 RATE_MAX_LAG_SECONDS = 1.0
 
 
+def timestamp() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time()))
+
+
+def _log(text: str) -> None:
+    print(f"{timestamp()}  {text}", flush=True)
+
+
 # ---------------------------------------------------------------------------
 # Capture loading (pure - no socket, unit-testable)
 # ---------------------------------------------------------------------------
@@ -134,6 +142,7 @@ def replay(
     last_ts = messages[-1]["received_at"]
     replay_start = time.monotonic()
     last_progress = replay_start
+    last_progress_sent = 0
     rate_start = replay_start
     sent = 0
 
@@ -167,17 +176,27 @@ def replay(
                 remaining = (last_ts - message["received_at"]) + (
                     (loops - loop_index - 1) * (last_ts - first_ts)
                 )
-                _print_progress(sent, total, replay_start, now, mode, remaining)
+                _print_progress(
+                    sent, total, replay_start, now, mode, remaining,
+                    sent - last_progress_sent, now - last_progress,
+                )
                 last_progress = now
+                last_progress_sent = sent
 
     return ReplayOutcome(sent, total, "complete")
 
 
-def _print_progress(sent, total, replay_start, now, mode, remaining):
+def _print_progress(
+    sent, total, replay_start, now, mode, remaining, interval_sent, interval_seconds
+):
     elapsed = now - replay_start
     rate = sent / elapsed if elapsed > 0 else 0
+    current = interval_sent / interval_seconds if interval_seconds > 0 else 0
     suffix = f"  ~{remaining:.0f}s remaining" if mode == "relative" else ""
-    print(f"  {sent:,}/{total:,} sent  {rate:,.0f} msg/s{suffix}", flush=True)
+    _log(
+        f"{sent:,}/{total:,} sent  {rate:,.0f} msg/s avg  "
+        f"{current:,.0f} msg/s now{suffix}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -188,10 +207,9 @@ def _wait_for_disconnect(conn: socket.socket, stop_event: threading.Event) -> No
     """Block after a completed replay until the client goes away (or the tool
     is stopped), so a still-connected receiver isn't forced into a reconnect
     loop by the tool closing the socket the instant the capture ends."""
-    print(
+    _log(
         "Full capture sent; holding the connection open. Restart the receiver "
-        "to replay from the start, or Ctrl+C to exit.",
-        flush=True,
+        "to replay from the start, or Ctrl+C to exit."
     )
     conn.settimeout(1.0)
     while not stop_event.is_set():
@@ -202,7 +220,7 @@ def _wait_for_disconnect(conn: socket.socket, stop_event: threading.Event) -> No
         except OSError:
             return
         if not data:
-            print("Receiver disconnected.", flush=True)
+            _log("Receiver disconnected.")
             return
 
 
@@ -227,10 +245,9 @@ def _serve(
         except OSError:
             break
 
-        print(
+        _log(
             f"Receiver connected from {addr[0]}:{addr[1]} - replaying "
-            f"{total:,} messages from the start ({mode} mode)",
-            flush=True,
+            f"{total:,} messages from the start ({mode} mode)"
         )
         conn.settimeout(None)
         start = time.monotonic()
@@ -242,23 +259,20 @@ def _serve(
         rate = outcome.sent / elapsed if elapsed > 0 else 0
 
         if outcome.reason == "complete":
-            print(
-                f"\nDone: {outcome.sent:,}/{total:,} messages sent in "
-                f"{elapsed:.1f}s ({rate:,.0f} msg/s average)",
-                flush=True,
+            _log(
+                f"Done: {outcome.sent:,}/{total:,} messages sent in "
+                f"{elapsed:.1f}s ({rate:,.0f} msg/s average)"
             )
             _wait_for_disconnect(conn, stop_event)
         elif outcome.reason == "connection-closed":
-            print(
-                f"\nReplay interrupted: {outcome.sent:,} / {total:,} sent before "
-                f"the connection closed ({elapsed:.1f}s, {rate:,.0f} msg/s average)",
-                flush=True,
+            _log(
+                f"Replay interrupted: {outcome.sent:,} / {total:,} sent before "
+                f"the connection closed ({elapsed:.1f}s, {rate:,.0f} msg/s average)"
             )
         else:  # stopped
-            print(
-                f"\nReplay stopped: {outcome.sent:,} / {total:,} sent "
-                f"({elapsed:.1f}s, {rate:,.0f} msg/s average)",
-                flush=True,
+            _log(
+                f"Replay stopped: {outcome.sent:,} / {total:,} sent "
+                f"({elapsed:.1f}s, {rate:,.0f} msg/s average)"
             )
 
         try:
@@ -314,7 +328,7 @@ def main() -> None:
     if args.rate is not None and args.rate <= 0:
         parser.error("--rate must be greater than 0")
 
-    print(f"Loading {args.input} ...", flush=True)
+    _log(f"Loading {args.input} ...")
     try:
         messages, discarded = load_messages(args.input)
     except OSError as exc:
@@ -326,10 +340,9 @@ def main() -> None:
         print("No source=1090 messages found in capture file.", file=sys.stderr)
         sys.exit(1)
 
-    print(
+    _log(
         f"Loaded {total + discarded:,} messages "
-        f"({total:,} source=1090, {discarded:,} discarded).",
-        flush=True,
+        f"({total:,} source=1090, {discarded:,} discarded)."
     )
 
     stop_event = threading.Event()
@@ -350,10 +363,9 @@ def main() -> None:
     listen_sock.listen(1)
     listen_sock.settimeout(1.0)
 
-    print(
+    _log(
         f"Listening on {args.bind}:{args.port} - point the receiver's sources "
-        f"config here with source tag 1090. Ctrl+C to exit.",
-        flush=True,
+        f"config here with source tag 1090. Ctrl+C to exit."
     )
 
     try:
@@ -361,7 +373,7 @@ def main() -> None:
     finally:
         listen_sock.close()
 
-    print("Exiting.", flush=True)
+    _log("Exiting.")
 
 
 if __name__ == "__main__":
