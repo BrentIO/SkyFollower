@@ -41,8 +41,8 @@ _PRIORITY = {
     "squawk": 310,
     "operator_airline_designator": 360,
     "aircraft_type_designator": 355,
-    "aircraft_registration_country": 355,
     "wake_turbulence_category": 400,
+    "aircraft_registration_country": 405,  # list membership, a little heavier than a plain comparison
     "matched_rules": 360,
     "area": 1000,  # shapely geometry — most expensive
 }

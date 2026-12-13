@@ -870,14 +870,14 @@ class TestAircraftRegistrationCountry:
             _rule("r", [_cond("aircraft_registration_country", "equals", ["US"])])
         ])) is False
 
-    def test_priority_alongside_type_designator(self):
+    def test_priority_after_wake_turbulence_category(self):
         e = _engine_with_rules([_rule("r", [
             _cond("wake_turbulence_category", "equals", "heavy"),
             _cond("aircraft_registration_country", "in_list", ["US"]),
             _cond("altitude", "maximum", "5000"),
         ])])
         assert [c["type"] for c in e._rules[0]["conditions"]] == [
-            "altitude", "aircraft_registration_country", "wake_turbulence_category",
+            "altitude", "wake_turbulence_category", "aircraft_registration_country",
         ]
 
     def test_military_and_not_us(self):
