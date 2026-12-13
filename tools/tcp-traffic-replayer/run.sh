@@ -23,5 +23,5 @@ exec docker run --rm -it \
     -p "$PORT:$PORT" \
     -v "$TOOLS_DIR":/tools:ro \
     -w /tools/tcp-traffic-replayer \
-    python:3.12-slim \
+    python:3.15-slim \
     python -u main.py --input "/tools/$CAPTURE" --mode "$MODE" --port "$PORT" "$@"

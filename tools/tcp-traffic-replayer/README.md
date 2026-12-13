@@ -28,7 +28,7 @@ python main.py --input capture.ndjson.gz --mode stress --port 30002 --bind 127.0
 ```
 
 To run it in a container instead, `run.sh` mounts `tools/` into a stock
-`python:3.12-slim` image and publishes the port:
+`python:3.15-slim` image and publishes the port:
 
 ```bash
 ./run.sh 5M.ndjson.gz stress --loop 6 --rate 4000
