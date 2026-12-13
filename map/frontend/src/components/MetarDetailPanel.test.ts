@@ -13,9 +13,20 @@ describe("MetarDetailPanel", () => {
     expect(panelSource).toContain("zIndex: MAX_LABEL_Z_INDEX + 1");
   });
 
-  it("names the flight category on hover over the station code, not in a row", () => {
-    expect(panelSource).toContain("pillTitle={category.label}");
+  it("shows the category as a tag beside the plain station code, not inside it or in a row", () => {
+    expect(panelSource).toContain("categoryTag={category}");
+    expect(panelSource).not.toContain("pillStyle");
     expect(panelSource).not.toContain("Flight Category");
+    const tag = blockSource.indexOf("{categoryTag != null && (");
+    expect(tag).toBeGreaterThan(blockSource.indexOf("{airport.iataCode != null"));
+    expect(blockSource.slice(tag)).toContain("{categoryTag.label}");
+    expect(blockSource).toContain('const plainCode = "text-2xl font-semibold');
+    expect(blockSource).toContain("${LOOKUP_BUTTON} ${plainCode}");
+  });
+
+  it("leaves the route section pills on the unchanged pill path", () => {
+    expect(aircraftSource).not.toContain("categoryTag");
+    expect(blockSource).toContain("`${PILL} px-3 py-1 text-base ${pillClass}`");
   });
 
   it("renders outside text as text, never as HTML", () => {

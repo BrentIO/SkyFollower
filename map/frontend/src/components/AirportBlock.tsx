@@ -12,15 +12,29 @@ export interface AirportBlockProps {
   pillStyle?: CSSProperties;
   pillTitle?: string;
   lookupManagementUiUrl?: string | null;
+  categoryTag?: { label: string; color: string; textColor: string };
 }
 
-export function AirportBlock({ airport, pillClass = "", pillStyle, pillTitle, lookupManagementUiUrl = null }: AirportBlockProps) {
+export function AirportBlock({ airport, pillClass = "", pillStyle, pillTitle, lookupManagementUiUrl = null, categoryTag }: AirportBlockProps) {
   const lookupUrl = managementUiLookupUrl(lookupManagementUiUrl, airport.icaoCode);
   const pillClassName = `${PILL} px-3 py-1 text-base ${pillClass}`;
+  const plainCode = "text-2xl font-semibold text-slate-900 dark:text-slate-100";
   return (
     <div>
       <div className="flex flex-wrap items-baseline gap-2">
-        {lookupUrl != null ? (
+        {categoryTag != null ? (
+          lookupUrl != null ? (
+            <button
+              type="button"
+              className={`${LOOKUP_BUTTON} ${plainCode}`}
+              onClick={() => window.open(lookupUrl, "_blank", "noopener,noreferrer")}
+            >
+              {airport.icaoCode}
+            </button>
+          ) : (
+            <span className={plainCode}>{airport.icaoCode}</span>
+          )
+        ) : lookupUrl != null ? (
           <button
             type="button"
             className={`${pillClassName} cursor-pointer`}
@@ -37,6 +51,11 @@ export function AirportBlock({ airport, pillClass = "", pillStyle, pillTitle, lo
         )}
         {airport.iataCode != null && (
           <span className="font-mono text-sm text-slate-700 dark:text-slate-300">{airport.iataCode}</span>
+        )}
+        {categoryTag != null && (
+          <span className={PILL} style={{ backgroundColor: categoryTag.color, color: categoryTag.textColor }}>
+            {categoryTag.label}
+          </span>
         )}
       </div>
       {airport.name != null && <div className="mt-1 text-sm">{airport.name}</div>}

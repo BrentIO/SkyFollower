@@ -52,7 +52,7 @@ export interface FlightCategoryStyle {
   priority: number;
 }
 
-const UNKNOWN_CATEGORY: FlightCategoryStyle = { label: "Unknown", color: "#9ca3af", textColor: "#111827", priority: 0 };
+const UNKNOWN_CATEGORY: FlightCategoryStyle = { label: "Category Unknown", color: "#9ca3af", textColor: "#111827", priority: 0 };
 
 const CATEGORIES: Record<string, FlightCategoryStyle> = {
   VFR: { label: "VFR", color: "#16a34a", textColor: "#ffffff", priority: 1 },
