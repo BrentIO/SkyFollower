@@ -331,10 +331,9 @@ def apply_type_designator_consensus(rows: list[dict], r: redis_lib.Redis) -> Non
         if (
             row.get("manufacturer")
             and row.get("model")
-            and row["icao_hex"] not in mictronics_designators
         ):
             deduced = infer_type_designator(consensus_table, row["manufacturer"], row["model"])
-            if deduced:
+            if deduced and deduced != mictronics_designators.get(row["icao_hex"]):
                 row["type_designator"] = deduced
                 description_code = resolve_description_code(r, deduced)
                 if description_code:

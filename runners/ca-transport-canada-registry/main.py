@@ -466,10 +466,9 @@ def write_to_redis(conn: sqlite3.Connection, r: redis_lib.Redis, ttl: int) -> in
         if (
             acft_row["manufacturer_name"] is not None
             and acft_row["model"] is not None
-            and acft_row["icao_hex"] not in mictronics_designators
         ):
             deduced = infer_type_designator(consensus_table, acft_row["manufacturer_name"], acft_row["model"])
-            if deduced:
+            if deduced and deduced != mictronics_designators.get(acft_row["icao_hex"]):
                 record["aircraft"]["type_designator"] = deduced
                 description_code = resolve_description_code(r, deduced)
                 if description_code:

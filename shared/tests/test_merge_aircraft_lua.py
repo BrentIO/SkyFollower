@@ -577,3 +577,76 @@ class TestHexRangeOnlyRecord:
         assert result["registration"] == "N659DL"
         assert result["data_sources"] == ["mictronics"]
         assert "country_code" not in result
+
+
+class TestTypeIdentityConflict:
+    def test_registry_wins_when_designators_disagree(self, redis_client, merge_sha, icao_hex):
+        redis_client.json().set(
+            f"aircraft:mictronics:{icao_hex}", "$",
+            {"source": "mictronics", "aircraft": {
+                "manufacturer_model": "DE HAVILLAND DHC-8-400 Dash 8",
+                "type_designator": "DH8D", "description_code": "L2T",
+            }},
+        )
+        redis_client.json().set(
+            f"aircraft:registry:{icao_hex}", "$",
+            {"source": "ca-transport-canada-registry", "aircraft": {
+                "manufacturer": "EMBRAER S.A.", "model": "ERJ 190-400",
+                "type_designator": "E290", "description_code": "L2J", "serial_number": "19020128",
+            }},
+        )
+        result = _merge(redis_client, merge_sha, icao_hex)
+        assert result["type_designator"] == "E290"
+        assert result["description_code"] == "L2J"
+        assert result["manufacturer"] == "EMBRAER S.A."
+        assert result["model"] == "ERJ 190-400"
+        assert result["manufacturer_model"] == "EMBRAER S.A. ERJ 190-400"
+        assert result["serial_number"] == "19020128"
+
+    def test_no_dash8_remnants_when_registry_has_no_description_code(self, redis_client, merge_sha, icao_hex):
+        redis_client.json().set(
+            f"aircraft:mictronics:{icao_hex}", "$",
+            {"aircraft": {
+                "manufacturer_model": "DE HAVILLAND DHC-8-400 Dash 8",
+                "type_designator": "DH8D", "description_code": "L2T",
+            }},
+        )
+        redis_client.json().set(
+            f"aircraft:registry:{icao_hex}", "$",
+            {"aircraft": {"manufacturer": "EMBRAER S.A.", "model": "ERJ 190-400", "type_designator": "E290"}},
+        )
+        result = _merge(redis_client, merge_sha, icao_hex)
+        assert "description_code" not in result
+        assert result["manufacturer_model"] == "EMBRAER S.A. ERJ 190-400"
+
+    def test_agreeing_sources_unchanged(self, redis_client, merge_sha, icao_hex):
+        redis_client.json().set(
+            f"aircraft:mictronics:{icao_hex}", "$",
+            {"aircraft": {
+                "manufacturer_model": "BOEING 757-200", "type_designator": "B752", "description_code": "L2J",
+            }},
+        )
+        redis_client.json().set(
+            f"aircraft:registry:{icao_hex}", "$",
+            {"aircraft": {
+                "manufacturer": "BOEING", "model": "757-200", "type_designator": "B752", "description_code": "L2J",
+            }},
+        )
+        result = _merge(redis_client, merge_sha, icao_hex)
+        assert result["manufacturer_model"] == "BOEING 757-200"
+        assert result["type_designator"] == "B752"
+        assert result["description_code"] == "L2J"
+        assert result["manufacturer"] == "BOEING"
+
+    def test_registry_without_designator_keeps_mictronics_type(self, redis_client, merge_sha, icao_hex):
+        redis_client.json().set(
+            f"aircraft:mictronics:{icao_hex}", "$",
+            {"aircraft": {"manufacturer_model": "BOMBARDIER CL-600", "type_designator": "CL60"}},
+        )
+        redis_client.json().set(
+            f"aircraft:registry:{icao_hex}", "$",
+            {"aircraft": {"manufacturer": "BOMBARDIER INC", "model": "CL-600-2B16"}},
+        )
+        result = _merge(redis_client, merge_sha, icao_hex)
+        assert result["type_designator"] == "CL60"
+        assert result["manufacturer_model"] == "BOMBARDIER CL-600"
