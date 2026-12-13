@@ -1,5 +1,4 @@
-# pytest 9.2.0 breaks pytest-xdist's --dist=loadgroup grouping.
-pytest==9.1.1
-pytest-xdist==3.8.0
+pytest==9.2.0
+pytest-xdist==3.9.0
 pyyaml==6.0.4
 httpx2==2.18.1
