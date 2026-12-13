@@ -61,6 +61,7 @@ function buildRoute(flight: MapFlight): RouteData | null {
 }
 
 export interface OperatorData {
+  airlineDesignator: string | null;
   name: string | null;
   callsign: string | null;
   country: string | null;
@@ -74,7 +75,7 @@ function buildOperator(operator: OperatorInfo | null | undefined): OperatorData 
   const callsign = nonEmpty(operator.callsign);
   const country = nonEmpty(operator.country);
   if (!name && !callsign && !country) return null;
-  return { name, callsign, country };
+  return { airlineDesignator: nonEmpty(operator.airline_designator), name, callsign, country };
 }
 
 export interface ManufacturerModelRow {

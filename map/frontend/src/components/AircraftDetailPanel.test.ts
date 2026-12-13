@@ -240,3 +240,24 @@ describe("route airport lookup button", () => {
     expect(metarSource).not.toContain("lookupManagementUiUrl");
   });
 });
+
+describe("operator block lookup button", () => {
+  it("builds the URL from the airline designator and only wraps when it resolves", () => {
+    expect(panelSource).toContain("managementUiLookupUrl(managementUiUrl, data.operator.airlineDesignator)");
+    expect(panelSource).toContain("operatorLookupUrl != null ? (");
+  });
+
+  it("wraps the whole block in a block-level, full-width LOOKUP_BUTTON that opens a new tab", () => {
+    expect(panelSource).toContain("className={`${LOOKUP_BUTTON} block w-full`}");
+    expect(panelSource).toContain('window.open(operatorLookupUrl, "_blank", "noopener,noreferrer")');
+  });
+
+  it("resolves the opened URL with the designator encoded", () => {
+    expect(managementUiLookupUrl("https://ui.example/", "FDY")).toBe("https://ui.example/lookup?search=FDY");
+    expect(managementUiLookupUrl("https://ui.example", "A/B")).toBe("https://ui.example/lookup?search=A%2FB");
+  });
+
+  it("yields no URL when unconfigured, so the block stays unlinked", () => {
+    expect(managementUiLookupUrl(null, "FDY")).toBeNull();
+  });
+});
