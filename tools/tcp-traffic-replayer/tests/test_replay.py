@@ -259,3 +259,55 @@ class TestReplayStopEvent:
         assert outcome.reason == "stopped"
         assert outcome.sent == 0
         assert sink.sent == []
+
+
+class TestReplayLoop:
+    def test_sends_the_capture_loop_times_and_reports_the_overall_total(self):
+        sink = FakeSink()
+        messages = _messages(1.0, 2.0)
+
+        outcome = replay(messages, sink, "stress", threading.Event(), loops=3)
+
+        assert outcome.complete
+        assert outcome.sent == 6
+        assert outcome.total == 6
+        assert sink.sent == [format_frame(m["raw"]) for m in messages] * 3
+
+    def test_relative_mode_paces_each_loop_from_its_own_first_message(self, monkeypatch):
+        clock = FakeClock()
+        monkeypatch.setattr(_mod.time, "monotonic", clock.monotonic)
+        monkeypatch.setattr(_mod.time, "sleep", clock.sleep)
+
+        replay(_messages(500.0, 502.0), FakeSink(), "relative", threading.Event(), loops=2)
+
+        assert clock.sleeps == [2.0, 2.0]
+
+
+class TestReplayRate:
+    def test_caps_stress_mode_at_the_requested_rate(self, monkeypatch):
+        clock = FakeClock()
+        monkeypatch.setattr(_mod.time, "monotonic", clock.monotonic)
+        monkeypatch.setattr(_mod.time, "sleep", clock.sleep)
+
+        replay(_messages(1.0, 1.0, 1.0, 1.0), FakeSink(), "stress", threading.Event(), rate=2)
+
+        assert clock.now - 1000.0 == pytest.approx(1.5)
+
+    def test_relative_mode_never_exceeds_the_recorded_rate(self, monkeypatch):
+        clock = FakeClock()
+        monkeypatch.setattr(_mod.time, "monotonic", clock.monotonic)
+        monkeypatch.setattr(_mod.time, "sleep", clock.sleep)
+
+        replay(_messages(0.0, 10.0), FakeSink(), "relative", threading.Event(), rate=1000)
+
+        assert clock.now - 1000.0 == pytest.approx(10.0)
+
+    def test_a_long_stall_is_not_made_up_with_a_burst(self, monkeypatch):
+        clock = FakeClock()
+        monkeypatch.setattr(_mod.time, "monotonic", clock.monotonic)
+        monkeypatch.setattr(_mod.time, "sleep", clock.sleep)
+        sink = FakeSink(clock=clock, send_delay=60.0)
+
+        replay(_messages(1.0, 1.0, 1.0), sink, "stress", threading.Event(), rate=1)
+
+        assert clock.sleeps == []

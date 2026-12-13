@@ -27,6 +27,13 @@ python main.py --input capture.ndjson --mode relative --port 30002
 python main.py --input capture.ndjson.gz --mode stress --port 30002 --bind 127.0.0.1
 ```
 
+To run it in a container instead, `run.sh` mounts `tools/` into a stock
+`python:3.12-slim` image and publishes the port:
+
+```bash
+./run.sh 5M.ndjson.gz stress --loop 6 --rate 4000
+```
+
 Then point a receiver at it by setting that host and port as a `1090` source
 in the receiver's `RECEIVER_SOURCES` (e.g. `RECEIVER_SOURCES=<tool-host>:30002:1090`).
 No receiver code or config changes beyond that are needed — to the receiver
@@ -117,6 +124,8 @@ disconnects, then goes back to waiting for the next connection.
 | `--mode` | Yes | — | `relative` or `stress` (see [Modes](#modes) above). |
 | `--port` | No | `30002` | TCP port to listen on. `30002` is readsb's raw 1090 port. |
 | `--bind` | No | `0.0.0.0` | Address to bind the listen socket to. |
+| `--loop` | No | `1` | Send the capture this many times back to back over the same connection, e.g. `--loop 6` against the 5M capture sends 30M messages. In `relative` mode each loop paces from its own first message. The sent counter and summaries cover all loops. |
+| `--rate` | No | uncapped | Cap the send rate at this many messages per second, in either mode. In `relative` mode the slower of the recorded timing and the cap applies. A stall longer than a second (e.g. TCP backpressure) re-bases the schedule rather than being made up with a burst. |
 
 Malformed lines in the input file (invalid JSON) print a warning to stderr
 and are skipped, rather than aborting the replay.
@@ -139,6 +148,9 @@ time:
   kept rows are sorted by `received_at` regardless of file order, that a
   `.gz` capture is read by extension, and that malformed JSON lines are
   skipped.
+- `replay()` loop and rate handling — total is `loops` x capture size, each
+  `relative` loop paces from its own first message, `--rate` caps both modes,
+  and a long stall is not made up with a burst.
 - `replay()` — driven with a fake sink and a fake clock: that `stress` mode
   never sleeps, that `relative` mode sleeps for exactly the gap between each
   message's original `received_at`, that it stops pacing (without erroring)

@@ -17,6 +17,7 @@ Two replay modes:
 Usage:
     python main.py --input capture.ndjson    --mode relative --port 30002
     python main.py --input capture.ndjson.gz --mode stress   --port 30002
+    python main.py --input 5M.ndjson.gz --mode stress --loop 6 --rate 4000
 """
 
 from __future__ import annotations
@@ -37,6 +38,10 @@ SOURCE_1090 = "1090"
 
 # How often the running "sent" counter is printed during a replay.
 PROGRESS_INTERVAL_SECONDS = 5
+
+# A stall longer than this (e.g. TCP backpressure) re-bases the --rate
+# schedule instead of being made up with a burst.
+RATE_MAX_LAG_SECONDS = 1.0
 
 
 # ---------------------------------------------------------------------------
@@ -108,15 +113,20 @@ def replay(
     sink,
     mode: str,
     stop_event: threading.Event,
+    loops: int = 1,
+    rate: float | None = None,
 ) -> ReplayOutcome:
-    """Serve ``messages`` to ``sink`` (anything with ``.sendall(bytes)``).
+    """Serve ``messages`` to ``sink`` (anything with ``.sendall(bytes)``),
+    ``loops`` times back to back.
 
     In ``relative`` mode each message waits until its original offset from
-    the first message's ``received_at`` has elapsed, never bursting to
-    catch up if behind. In ``stress`` mode there is no pacing -- only a
-    blocking ``sendall`` stalling on a full send buffer can slow it down.
+    its loop's first ``received_at`` has elapsed, never bursting to catch up
+    if behind. In ``stress`` mode there is no pacing -- only a blocking
+    ``sendall`` stalling on a full send buffer can slow it down. ``rate``
+    (messages/second) caps either mode across all loops.
     """
-    total = len(messages)
+    per_loop = len(messages)
+    total = per_loop * loops
     if total == 0:
         return ReplayOutcome(0, 0, "complete")
 
@@ -124,44 +134,50 @@ def replay(
     last_ts = messages[-1]["received_at"]
     replay_start = time.monotonic()
     last_progress = replay_start
+    rate_start = replay_start
     sent = 0
 
-    for message in messages:
-        if stop_event.is_set():
-            return ReplayOutcome(sent, total, "stopped")
+    for loop_index in range(loops):
+        loop_start = time.monotonic()
+        for message in messages:
+            if stop_event.is_set():
+                return ReplayOutcome(sent, total, "stopped")
 
-        if mode == "relative":
-            target = replay_start + (message["received_at"] - first_ts)
             now = time.monotonic()
+            target = now
+            if mode == "relative":
+                target = loop_start + (message["received_at"] - first_ts)
+            if rate:
+                rate_target = rate_start + sent / rate
+                if now - rate_target > RATE_MAX_LAG_SECONDS:
+                    rate_start += now - rate_target
+                    rate_target = now
+                target = max(target, rate_target)
             if target > now:
                 time.sleep(target - now)
 
-        try:
-            sink.sendall(format_frame(message["raw"]))
-        except OSError:
-            return ReplayOutcome(sent, total, "connection-closed")
-        sent += 1
+            try:
+                sink.sendall(format_frame(message["raw"]))
+            except OSError:
+                return ReplayOutcome(sent, total, "connection-closed")
+            sent += 1
 
-        now = time.monotonic()
-        if now - last_progress >= PROGRESS_INTERVAL_SECONDS:
-            _print_progress(sent, total, replay_start, now, mode, message["received_at"],
-                            first_ts, last_ts)
-            last_progress = now
+            now = time.monotonic()
+            if now - last_progress >= PROGRESS_INTERVAL_SECONDS:
+                remaining = (last_ts - message["received_at"]) + (
+                    (loops - loop_index - 1) * (last_ts - first_ts)
+                )
+                _print_progress(sent, total, replay_start, now, mode, remaining)
+                last_progress = now
 
     return ReplayOutcome(sent, total, "complete")
 
 
-def _print_progress(sent, total, replay_start, now, mode, current_ts, first_ts, last_ts):
+def _print_progress(sent, total, replay_start, now, mode, remaining):
     elapsed = now - replay_start
     rate = sent / elapsed if elapsed > 0 else 0
-    if mode == "relative":
-        remaining = (last_ts - first_ts) - (current_ts - first_ts)
-        print(
-            f"  {sent:,}/{total:,} sent  {rate:,.0f} msg/s  ~{remaining:.0f}s remaining",
-            flush=True,
-        )
-    else:
-        print(f"  {sent:,}/{total:,} sent  {rate:,.0f} msg/s", flush=True)
+    suffix = f"  ~{remaining:.0f}s remaining" if mode == "relative" else ""
+    print(f"  {sent:,}/{total:,} sent  {rate:,.0f} msg/s{suffix}", flush=True)
 
 
 # ---------------------------------------------------------------------------
@@ -195,11 +211,13 @@ def _serve(
     messages: list[dict],
     mode: str,
     stop_event: threading.Event,
+    loops: int = 1,
+    rate: float | None = None,
 ) -> None:
     """Accept one connection at a time; each fresh connection replays the
     capture from the start (this tool has no resume-from-offset concept - a
     repeatable from-the-top replay is the point)."""
-    total = len(messages)
+    total = len(messages) * loops
 
     while not stop_event.is_set():
         try:
@@ -217,7 +235,7 @@ def _serve(
         conn.settimeout(None)
         start = time.monotonic()
         try:
-            outcome = replay(messages, conn, mode, stop_event)
+            outcome = replay(messages, conn, mode, stop_event, loops, rate)
         except OSError:
             outcome = ReplayOutcome(0, total, "connection-closed")
         elapsed = time.monotonic() - start
@@ -277,7 +295,24 @@ def main() -> None:
         default="0.0.0.0",
         help="Address to bind the listen socket to (default: 0.0.0.0)",
     )
+    parser.add_argument(
+        "--loop",
+        type=int,
+        default=1,
+        help="Send the capture this many times over one connection (default: 1)",
+    )
+    parser.add_argument(
+        "--rate",
+        type=float,
+        default=None,
+        help="Cap the send rate at this many messages/second (default: uncapped)",
+    )
     args = parser.parse_args()
+
+    if args.loop < 1:
+        parser.error("--loop must be at least 1")
+    if args.rate is not None and args.rate <= 0:
+        parser.error("--rate must be greater than 0")
 
     print(f"Loading {args.input} ...", flush=True)
     try:
@@ -322,7 +357,7 @@ def main() -> None:
     )
 
     try:
-        _serve(listen_sock, messages, args.mode, stop_event)
+        _serve(listen_sock, messages, args.mode, stop_event, args.loop, args.rate)
     finally:
         listen_sock.close()
 
