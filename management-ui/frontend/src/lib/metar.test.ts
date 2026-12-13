@@ -23,8 +23,8 @@ describe("flightCategoryStyle", () => {
     expect(flightCategoryStyle(category).color).toBe(color);
   });
 
-  it.each([undefined, "null", "SVFR", "toString", ""])("shows %s as gray Unknown", (category) => {
-    expect(flightCategoryStyle(category)).toMatchObject({ label: "Unknown", color: "#9ca3af" });
+  it.each([undefined, "null", "SVFR", "toString", ""])("shows %s as gray Category Unknown", (category) => {
+    expect(flightCategoryStyle(category)).toMatchObject({ label: "Category Unknown", color: "#9ca3af" });
   });
 
   it("keeps the station code readable on every badge colour", () => {

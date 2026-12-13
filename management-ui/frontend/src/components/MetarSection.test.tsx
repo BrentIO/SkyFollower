@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { MetarReport } from "../lib/metar";
-import { FlightCategoryBadge, MetarSection } from "./MetarSection";
+import { FlightCategoryBadge, MetarSection, MetarUnavailableTag } from "./MetarSection";
 
 const NOW = Date.UTC(2026, 10, 26, 18, 0, 0);
 const report: MetarReport = {
@@ -12,15 +12,9 @@ const report: MetarReport = {
   wind_dir_deg: 60,
   wind_speed_kt: 12,
 };
-const html = (metar?: MetarReport) => renderToStaticMarkup(<MetarSection metar={metar} nowMs={NOW} />);
+const html = (metar: MetarReport) => renderToStaticMarkup(<MetarSection metar={metar} nowMs={NOW} />);
 
 describe("MetarSection", () => {
-  it("shows an info box when there is no report", () => {
-    const out = html(undefined);
-    expect(out).toContain("METAR unavailable");
-    expect(out).not.toContain("<pre");
-  });
-
   it("shows decoded rows, age and raw text", () => {
     const out = html(report);
     expect(out).toContain("12 min ago (17:48 UTC)");
@@ -46,6 +40,15 @@ describe("FlightCategoryBadge", () => {
   it("colours the badge by category", () => {
     const badge = (c: string | undefined) => renderToStaticMarkup(<FlightCategoryBadge category={c} />);
     expect(badge("IFR")).toMatch(/background-color:#dc2626[^>]*>IFR</);
-    expect(badge(undefined)).toContain("Unknown");
+    expect(badge(undefined)).toContain("Category Unknown");
+  });
+});
+
+describe("MetarUnavailableTag", () => {
+  it("renders the full wording as a black tag, not an info box", () => {
+    const out = renderToStaticMarkup(<MetarUnavailableTag />);
+    expect(out).toContain(">METAR Unavailable<");
+    expect(out).toContain("bg-black");
+    expect(out).not.toContain("<a ");
   });
 });

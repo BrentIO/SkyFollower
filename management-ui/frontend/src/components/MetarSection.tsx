@@ -12,15 +12,15 @@ export function FlightCategoryBadge({ category: raw }: { category: string | unde
   );
 }
 
-export function MetarSection({ metar, nowMs }: { metar?: MetarReport; nowMs: number }) {
-  if (!metar) {
-    return (
-      <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-        METAR unavailable
-      </div>
-    );
-  }
+export function MetarUnavailableTag() {
+  return (
+    <span className="rounded border border-slate-600 bg-black px-2 py-0.5 text-xs font-semibold text-white">
+      METAR Unavailable
+    </span>
+  );
+}
 
+export function MetarSection({ metar, nowMs }: { metar: MetarReport; nowMs: number }) {
   return (
     <div className="flex flex-col gap-2">
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">

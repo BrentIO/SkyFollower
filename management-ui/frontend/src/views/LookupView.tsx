@@ -18,7 +18,7 @@ import { MAP_STYLE } from "../lib/maplibreSetup";
 import { categoriesToQuery, type LookupCategory } from "../lib/lookupClassifier";
 import { formatManufacturedDate } from "../lib/manufacturedDate";
 import { countryFlag } from "../lib/countryFlag";
-import { FlightCategoryBadge, MetarSection } from "../components/MetarSection";
+import { FlightCategoryBadge, MetarSection, MetarUnavailableTag } from "../components/MetarSection";
 import { queryFromParam, sanitizeQuery } from "../lib/lookupQuery";
 
 type LookupResult =
@@ -351,14 +351,16 @@ function AirportResultView({ data }: { data: AirportRecord }) {
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{icaoCode}</span>
         {iataCode && <Mono>{iataCode}</Mono>}
-        {data.metar && <FlightCategoryBadge category={data.metar.flight_category} />}
+        {data.metar ? <FlightCategoryBadge category={data.metar.flight_category} /> : <MetarUnavailableTag />}
       </div>
       {name && <div className="text-sm text-slate-900 dark:text-slate-100">{name}</div>}
       {phonic && <div className="text-sm italic text-slate-900 dark:text-slate-100">"{phonic}"</div>}
       {locLine && <div className="text-sm text-slate-500 dark:text-slate-400">{locLine}</div>}
-      <div className="mt-2">
-        <MetarSection metar={data.metar} nowMs={Date.now()} />
-      </div>
+      {data.metar && (
+        <div className="mt-2">
+          <MetarSection metar={data.metar} nowMs={Date.now()} />
+        </div>
+      )}
     </div>
   );
 }
