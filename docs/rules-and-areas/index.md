@@ -36,10 +36,45 @@ the rule, so an external-only flight the user cares about still gets archived.
 Available condition types: `altitude`, `heading`, `velocity`, `vertical_speed`,
 `area`, `date`, `ident`, `squawk`, `military`, `receiver_source`,
 `operator_airline_designator`, `aircraft_type_designator`,
-`aircraft_registration`, `aircraft_icao_hex`, `aircraft_powerplant_count`,
+`aircraft_registration`, `aircraft_registration_country`, `aircraft_icao_hex`, `aircraft_powerplant_count`,
 `wake_turbulence_category`, `matched_rules`.
 
 See the [Message Processor docs](/components/message-processor) for operator and constraint details.
+
+### Aircraft registration country
+
+`aircraft_registration_country` matches the aircraft's country of
+registration. Its operators are `in_list` and `not_in_list`, and its value is
+a non-empty list of ISO 3166-1 alpha-2 country codes (two letters each, no
+duplicates; lower-case input is stored upper-case).
+
+```json
+{
+  "identifier": "foreign-military",
+  "enabled": true,
+  "conditions": [
+    { "type": "military", "operator": "equals", "value": "true" },
+    { "type": "aircraft_registration_country", "operator": "not_in_list", "value": ["US"] }
+  ]
+}
+```
+
+This rule fires for a military aircraft that is not US-registered.
+
+- **Where the country comes from.** A country registry runner's own
+  `country_code` for the aircraft takes priority. Otherwise the country is
+  the one the aircraft's ICAO hex is allocated to, taken from the ICAO 24-bit
+  address allocation table in the Virtual Radar Server standing-data
+  repository (`code-blocks.csv` and `countries.csv`). The `vrs-standing-data`
+  runner imports it into `lookup:icao-code-blocks` and `lookup:icao-countries`,
+  and the hex is matched by longest prefix. VRS maintains that table, so it is
+  as current as the imported copy.
+- **Country of registration, not operator country.** A military aircraft
+  operated by one nation under another's allocation matches the allocation.
+- **Unresolved country.** A hex in an unallocated or reserved range has no
+  country. For such an aircraft `in_list` never matches and `not_in_list`
+  always matches, so the rule above also fires for a military aircraft whose
+  country cannot be resolved.
 
 ## Rule notifications
 

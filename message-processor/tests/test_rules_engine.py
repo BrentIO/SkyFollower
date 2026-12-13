@@ -826,6 +826,71 @@ class TestMatchedRulesEval:
         assert e.evaluate(f) == []
 
 
+class TestAircraftRegistrationCountry:
+    def _engine(self, operator, value, extra=()):
+        return _engine_with_rules(
+            [_rule("r", [*extra, _cond("aircraft_registration_country", operator, value)])]
+        )
+
+    def test_in_list_matches(self):
+        e = self._engine("in_list", ["US", "CA"])
+        assert e.evaluate(FlightStub(aircraft={"country_code": "CA"})) != []
+
+    def test_in_list_no_match(self):
+        e = self._engine("in_list", ["US"])
+        assert e.evaluate(FlightStub(aircraft={"country_code": "GB"})) == []
+
+    def test_not_in_list(self):
+        e = self._engine("not_in_list", ["US", "CA"])
+        assert e.evaluate(FlightStub(aircraft={"country_code": "GB"})) != []
+        assert e.evaluate(FlightStub(aircraft={"country_code": "US"})) == []
+
+    def test_unknown_country_in_list_false(self):
+        e = self._engine("in_list", ["US"])
+        assert e.evaluate(FlightStub(aircraft={})) == []
+        assert e.evaluate(FlightStub(aircraft={"country_code": None})) == []
+
+    def test_unknown_country_not_in_list_true(self):
+        e = self._engine("not_in_list", ["US"])
+        assert e.evaluate(FlightStub(aircraft={})) != []
+
+    def test_lower_case_input_normalised(self):
+        e = self._engine("in_list", ["us", " gb "])
+        assert e._rules[0]["conditions"][0]["value"] == ["US", "GB"]
+        assert e.evaluate(FlightStub(aircraft={"country_code": "gb"})) != []
+
+    @pytest.mark.parametrize("value", [[], "US", ["USA"], ["U"], ["U1"], [1], ["US", "us"], [""]])
+    def test_malformed_value_rejected(self, value):
+        assert _bare_engine().load_rules_json(json.dumps([
+            _rule("r", [_cond("aircraft_registration_country", "in_list", value)])
+        ])) is False
+
+    def test_equals_rejected(self):
+        assert _bare_engine().load_rules_json(json.dumps([
+            _rule("r", [_cond("aircraft_registration_country", "equals", ["US"])])
+        ])) is False
+
+    def test_priority_after_wake_turbulence_category(self):
+        e = _engine_with_rules([_rule("r", [
+            _cond("wake_turbulence_category", "equals", "heavy"),
+            _cond("aircraft_registration_country", "in_list", ["US"]),
+            _cond("altitude", "maximum", "5000"),
+        ])])
+        assert [c["type"] for c in e._rules[0]["conditions"]] == [
+            "altitude", "wake_turbulence_category", "aircraft_registration_country",
+        ]
+
+    def test_military_and_not_us(self):
+        e = _engine_with_rules([_rule("r", [
+            _cond("military", "equals", "true"),
+            _cond("aircraft_registration_country", "not_in_list", ["US"]),
+        ])])
+        assert e.evaluate(FlightStub(icao_hex="43C000", aircraft={"military": True, "country_code": "GB"})) != []
+        assert e.evaluate(FlightStub(icao_hex="AE0001", aircraft={"military": True, "country_code": "US"})) == []
+        assert e.evaluate(FlightStub(aircraft={"military": False, "country_code": "GB"})) == []
+        assert e.evaluate(FlightStub(aircraft={"military": True})) != []
+
+
 class TestRuleFiresOnce:
     def test_already_matched_rule_skipped(self):
         e = _engine_with_rules([_rule("r1", [_cond("altitude", "maximum", "10000")])])

@@ -42,6 +42,7 @@ _PRIORITY = {
     "operator_airline_designator": 360,
     "aircraft_type_designator": 355,
     "wake_turbulence_category": 400,
+    "aircraft_registration_country": 405,  # list membership, a little heavier than a plain comparison
     "matched_rules": 360,
     "area": 1000,  # shapely geometry — most expensive
 }
@@ -590,6 +591,26 @@ class RulesEngine:
             raise _ConditionError("matched_rules list must have at least one element")
         return c
 
+    def _validate_aircraft_registration_country(self, c: dict) -> dict:
+        if c["operator"] not in ("in_list", "not_in_list"):
+            raise _ConditionError(
+                "aircraft_registration_country only supports 'in_list' or 'not_in_list'"
+            )
+        if not isinstance(c["value"], list) or len(c["value"]) < 1:
+            raise _ConditionError("aircraft_registration_country value must be a non-empty list")
+        codes = []
+        for v in c["value"]:
+            code = str(v).strip().upper() if isinstance(v, str) else ""
+            if not (len(code) == 2 and code.isascii() and code.isalpha()):
+                raise _ConditionError(
+                    f"aircraft_registration_country '{v}' must be a two-letter ISO 3166-1 alpha-2 code"
+                )
+            if code in codes:
+                raise _ConditionError(f"aircraft_registration_country has duplicate code '{code}'")
+            codes.append(code)
+        c["value"] = codes
+        return c
+
     def _validate_area(self, c: dict) -> dict:
         if c["operator"] != "equals":
             raise _ConditionError("area only supports 'equals'")
@@ -726,6 +747,11 @@ class RulesEngine:
     def _eval_wake_turbulence_category(self, c: dict, flight) -> bool:
         wtc = flight.aircraft.get("wake_turbulence_category", "")
         return str(wtc).strip().lower() == c["value"]
+
+    def _eval_aircraft_registration_country(self, c: dict, flight) -> bool:
+        country = str(flight.aircraft.get("country_code") or "").strip().upper()
+        listed = country != "" and country in c["value"]
+        return listed if c["operator"] == "in_list" else not listed
 
     def _eval_matched_rules(self, c: dict, flight) -> bool:
         if c["operator"] == "in_list":

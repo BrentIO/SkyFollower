@@ -814,6 +814,21 @@ field comparisons run before expensive geographic checks. See
 [Rules & Areas](https://brentio.github.io/SkyFollower/rules-and-areas/) for
 the full condition type reference.
 
+`aircraft_registration_country` takes `in_list` or `not_in_list` over a
+non-empty list of ISO 3166-1 alpha-2 codes (validated as two letters each,
+upper-cased on load, duplicates rejected) and reads
+`flight.aircraft["country_code"]`. That value is the country registry
+runner's own `country_code` when one supplies it, otherwise the country the
+aircraft's ICAO hex is allocated to per the Virtual Radar Server
+standing-data ICAO 24-bit allocation table (`code-blocks.csv`/`countries.csv`,
+imported by the `vrs-standing-data` runner into `lookup:icao-code-blocks` and
+`lookup:icao-countries`, longest-prefix match in `merge_aircraft.lua`; as
+current as that VRS-maintained copy). It is country of registration, not
+operator country. When no country resolves (hex in an unallocated or
+reserved range), `in_list` never matches and `not_in_list` always matches,
+so "military and `not_in_list` `["US"]`" fires for such aircraft. It sorts
+alongside `aircraft_type_designator` in the cheap-field tier.
+
 A rule may also carry an optional `force_archive` boolean (default `false`).
 It isn't a condition — it's an ordinary property alongside `identifier`,
 so any number of independent rules can each set it. When a matched rule has
