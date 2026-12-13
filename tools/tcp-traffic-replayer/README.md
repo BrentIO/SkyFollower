@@ -93,7 +93,15 @@ this tool exists to enable.
 
 The tool tracks a running count of messages successfully handed to
 `sendall()`, printed every 5 seconds during a replay and again as a final
-summary with elapsed time and average rate.
+summary with elapsed time and average rate. Every line is prefixed with the
+local date and time (`YYYY-MM-DD HH:MM:SS`) so a long run can be lined up
+against the receiver's logs, `iostat` and queue-size logs, and each progress
+line shows both the cumulative average rate and the rate over the interval
+since the previous line:
+
+```
+2026-12-13 18:42:07  3,511,378/29,992,644 sent  5,903 msg/s avg  5,812 msg/s now
+```
 
 Because TCP is lossless for as long as the connection stays open, this
 "sent" count and the receiver's own per-connection received-message
@@ -106,10 +114,10 @@ message was sent — is reported distinctly, never folded into the normal
 completion output:
 
 ```
-Done: 5,000,000/5,000,000 messages sent in 74.2s (67,384 msg/s average)
+2026-12-13 18:42:07  Done: 5,000,000/5,000,000 messages sent in 74.2s (67,384 msg/s average)
 ```
 ```
-Replay interrupted: 3,204,551 / 5,000,000 sent before the connection closed (48.1s, 66,622 msg/s average)
+2026-12-13 18:42:07  Replay interrupted: 3,204,551 / 5,000,000 sent before the connection closed (48.1s, 66,622 msg/s average)
 ```
 
 After a full replay the tool holds the connection open (rather than closing

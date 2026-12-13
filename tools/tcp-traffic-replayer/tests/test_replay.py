@@ -19,6 +19,7 @@ import gzip
 import importlib.util
 import json
 import os
+import re
 import sys
 import threading
 
@@ -311,3 +312,21 @@ class TestReplayRate:
         replay(_messages(1.0, 1.0, 1.0), sink, "stress", threading.Event(), rate=1)
 
         assert clock.sleeps == []
+
+
+class TestTimestamps:
+    def test_timestamp_is_a_sortable_local_date_and_time(self):
+        assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", _mod.timestamp())
+
+    def test_progress_line_carries_the_timestamp_and_both_rates(self, monkeypatch, capsys):
+        clock = FakeClock()
+        monkeypatch.setattr(_mod.time, "monotonic", clock.monotonic)
+        monkeypatch.setattr(_mod.time, "sleep", clock.sleep)
+        monkeypatch.setattr(_mod, "timestamp", lambda: "2026-12-13 18:42:07")
+        sink = FakeSink(clock=clock, send_delay=0.5)
+
+        replay(_messages(*range(12)), sink, "stress", threading.Event())
+
+        assert capsys.readouterr().out.splitlines() == [
+            "2026-12-13 18:42:07  10/12 sent  2 msg/s avg  2 msg/s now"
+        ]
