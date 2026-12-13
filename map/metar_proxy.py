@@ -22,7 +22,7 @@ from shared.timing import (
 
 logger = logging.getLogger("map.metar")
 
-RADIUS_NM = 250
+RADIUS_NM = 200
 
 _AIRPORT_FIELDS = ("icao_code", "iata_code", "name", "phonic", "city", "region", "country")
 _TYPE_PRIORITY = {"large_airport": 0, "medium_airport": 1, "small_airport": 2}

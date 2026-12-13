@@ -1465,7 +1465,7 @@ class MetarStation(AirportRecord):
     distance_nm: float
 
 
-_METAR_DEFAULT_RADIUS_NM = 250.0
+_METAR_DEFAULT_RADIUS_NM = 200.0
 _METAR_MAX_RADIUS_NM = float(os.environ.get("METAR_MAX_RADIUS_NM", "250"))
 _KM_PER_NM = 1.852
 

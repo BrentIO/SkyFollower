@@ -630,7 +630,7 @@ header.
 ## METAR Weather
 
 METAR reports come from the management UI, not from the weather site. The map
-service asks `<MAP_MANAGEMENT_UI_URL>/api/metar` for stations within 250 nm of
+service asks `<MAP_MANAGEMENT_UI_URL>/api/metar` for stations within 200 nm of
 the "center" point (`MAP_CENTER_LATITUDE`/`MAP_CENTER_LONGITUDE`) and serves the
 result from its own `GET /api/metar`, so the browser only talks to the map. With
 no center or no `MAP_MANAGEMENT_UI_URL`, no request is made and there are no
