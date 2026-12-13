@@ -15,6 +15,14 @@ export default defineConfig({
   description: "Documentation for the SkyFollower ADS-B tracking system",
   base: "/SkyFollower/",
 
+  head: [
+    ["link", { rel: "icon", type: "image/svg+xml", href: "/SkyFollower/favicon.svg" }],
+    ["link", { rel: "icon", type: "image/png", sizes: "32x32", href: "/SkyFollower/favicon-32.png" }],
+    ["link", { rel: "icon", type: "image/png", sizes: "16x16", href: "/SkyFollower/favicon-16.png" }],
+    ["link", { rel: "icon", href: "/SkyFollower/favicon.ico", sizes: "48x48" }],
+    ["link", { rel: "apple-touch-icon", href: "/SkyFollower/apple-touch-icon.png" }],
+  ],
+
   vue: {
     template: {
       compilerOptions: {
@@ -27,6 +35,8 @@ export default defineConfig({
   },
 
   themeConfig: {
+    logo: "/favicon.svg",
+
     // Stamped with the release version by deploy-docs.yaml, like specs/*.yaml.
     siteTitle: 'SkyFollower<small class=site-version>9999.99.99</small>',
 
