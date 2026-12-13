@@ -26,8 +26,7 @@ export function MetarDetailPanel({ station, now, managementUiUrl, onClose }: Met
         <div className="min-w-0">
           <AirportBlock
             airport={airport}
-            pillStyle={{ backgroundColor: category.color, color: category.textColor }}
-            pillTitle={category.label}
+            categoryTag={category}
             lookupManagementUiUrl={managementUiUrl}
           />
         </div>
