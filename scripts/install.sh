@@ -66,7 +66,7 @@ BRANCH=""
 
 ALL_ROLES="core management-ui archive message-processor receiver map"
 
-# Last-resort default for a RabbitMQ/Redis/MQTT host prompt when nothing
+# Last-resort default for a RabbitMQ/Redis host prompt when nothing
 # else is already configured (see shared_conn_default's fallback arg
 # below) -- every docker-compose.*.yaml declares extra_hosts for this, so
 # it resolves to whatever host the prompting container itself runs on.
@@ -638,6 +638,54 @@ probe_tcp() {
   fi
 }
 
+HOST_ALIAS_NAME="host.docker.internal"
+
+reject_host_alias_message() {
+  echo "    ${HOST_ALIAS_NAME} does not resolve inside the containers Ofelia launches for scheduled jobs," >&2
+  echo "    so their MQTT statistics would never publish. Enter the broker's hostname or LAN IP instead." >&2
+}
+
+prompt_runner_mqtt_host() {
+  local label="$1" default="$2" val
+  while true; do
+    val="$(prompt_string MQTT_HOST "$label" "$default")"
+    if [ "$val" != "$HOST_ALIAS_NAME" ]; then
+      printf '%s' "$val"
+      return
+    fi
+    reject_host_alias_message
+    if [ "$NON_INTERACTIVE" -eq 1 ]; then
+      record_problem "MQTT_HOST must not be ${HOST_ALIAS_NAME}"
+      printf '%s' "$val"
+      return
+    fi
+    default=""
+  done
+}
+
+probe_mqtt_from_runner_network() {
+  local host="$1" port="$2" network="$3" out
+  [ -z "$host" ] && return 0
+  if ! command -v docker >/dev/null 2>&1; then
+    probe_tcp "$host" "$port" "MQTT"
+    return
+  fi
+  local net_args=()
+  if docker network inspect "$network" >/dev/null 2>&1; then
+    net_args=(--network "$network")
+  fi
+  if out="$(docker run --rm ${net_args[@]+"${net_args[@]}"} busybox:1.36 nc -z -w 3 "$host" "$port" 2>&1)"; then
+    echo "  ✓ MQTT (${host}:${port}) reachable from a runner container"
+  elif printf '%s' "$out" | grep -qi "bad address"; then
+    echo "  ✗ MQTT host '${host}' does not resolve from a runner container." >&2
+    echo "    Scheduled jobs would fail to publish statistics. Use a hostname or LAN IP that resolves from any container." >&2
+    record_problem "MQTT_HOST ${host} does not resolve from the runner network"
+  else
+    echo "  ⚠ MQTT (${host}:${port}) not reachable from a runner container right now -- continuing anyway" >&2
+    echo "    (expected if that host isn't deployed yet)" >&2
+  fi
+}
+
 # ---------------------------------------------------------------------------
 # Fetching
 # ---------------------------------------------------------------------------
@@ -807,7 +855,7 @@ collect_receiver_env() {
   RABBITMQ_PORT="$(prompt_int_range RABBITMQ_PORT "RabbitMQ port" "$(shared_conn_default "$env_file" RABBITMQ_PORT SHARED_CONN_RABBITMQ_PORT 5672)" 1 65535)"
   RABBITMQ_USERNAME="$(prompt_string RABBITMQ_USERNAME "RabbitMQ username" "$(shared_conn_default "$env_file" RABBITMQ_USERNAME SHARED_CONN_RABBITMQ_USERNAME skyfollower)")"
   RABBITMQ_PASSWORD="$(prompt_password_value RABBITMQ_PASSWORD "RabbitMQ password" "$(shared_conn_default "$env_file" RABBITMQ_PASSWORD SHARED_CONN_RABBITMQ_PASSWORD)")"
-  MQTT_HOST="$(prompt_string MQTT_HOST "MQTT broker host" "$(shared_conn_default "$env_file" MQTT_HOST SHARED_CONN_MQTT_HOST "$SHARED_CONN_HOST_FALLBACK")")"
+  MQTT_HOST="$(prompt_string MQTT_HOST "MQTT broker host" "$(shared_conn_default "$env_file" MQTT_HOST SHARED_CONN_MQTT_HOST)")"
   MQTT_PORT="$(prompt_int_range MQTT_PORT "MQTT port" "$(shared_conn_default "$env_file" MQTT_PORT SHARED_CONN_MQTT_PORT 1883)" 1 65535)"
   MQTT_USERNAME="$(prompt_string MQTT_USERNAME "MQTT username" "$(shared_conn_default "$env_file" MQTT_USERNAME SHARED_CONN_MQTT_USERNAME)" 0)"
   MQTT_PASSWORD="$(prompt_password_value MQTT_PASSWORD "MQTT password" "$(shared_conn_default "$env_file" MQTT_PASSWORD SHARED_CONN_MQTT_PASSWORD)" 0)"
@@ -986,11 +1034,11 @@ collect_core_env() {
   fi
   # Stashed the same way as CORE_RABBITMQ_PASSWORD above.
   CORE_REDIS_PASSWORD="$REDIS_PASSWORD"
-  MQTT_HOST="$(prompt_string MQTT_HOST "MQTT broker host" "$(existing_env_value_or "$env_file" MQTT_HOST "$SHARED_CONN_HOST_FALLBACK")")"
+  MQTT_HOST="$(prompt_runner_mqtt_host "MQTT broker host" "$(existing_env_value "$env_file" MQTT_HOST)")"
   MQTT_PORT="$(prompt_int_range MQTT_PORT "MQTT port" "$(existing_env_value_or "$env_file" MQTT_PORT 1883)" 1 65535)"
   MQTT_USERNAME="$(prompt_string MQTT_USERNAME "MQTT username" "$(existing_env_value "$env_file" MQTT_USERNAME)" 0)"
   MQTT_PASSWORD="$(prompt_password_value MQTT_PASSWORD "MQTT password" "$(existing_env_value "$env_file" MQTT_PASSWORD)" 0)"
-  probe_tcp "$MQTT_HOST" "$MQTT_PORT" "MQTT"
+  probe_mqtt_from_runner_network "$MQTT_HOST" "$MQTT_PORT" "${COMPOSE_PROJECT_NAME:-skyfollower-core}_default"
   # Stashed for a sibling role's collect_*_env in this same run to default
   # to, same as every other role's MQTT prompt does -- core dials out to
   # MQTT like everyone else, it just isn't part of the RabbitMQ/Redis
@@ -1492,7 +1540,7 @@ collect_message_processor_env() {
   REDIS_HOST="$(prompt_string REDIS_HOST "Redis host" "$(shared_conn_default "$env_file" REDIS_HOST SHARED_CONN_REDIS_HOST "$SHARED_CONN_HOST_FALLBACK")")"
   REDIS_PORT="$(prompt_int_range REDIS_PORT "Redis port" "$(shared_conn_default "$env_file" REDIS_PORT SHARED_CONN_REDIS_PORT 6379)" 1 65535)"
   REDIS_PASSWORD="$(resolve_core_shared_password CORE_REDIS_PASSWORD REDIS_PASSWORD "Redis password" "$env_file" SHARED_CONN_REDIS_PASSWORD)"
-  MQTT_HOST="$(prompt_string MQTT_HOST "MQTT broker host" "$(shared_conn_default "$env_file" MQTT_HOST SHARED_CONN_MQTT_HOST "$SHARED_CONN_HOST_FALLBACK")")"
+  MQTT_HOST="$(prompt_string MQTT_HOST "MQTT broker host" "$(shared_conn_default "$env_file" MQTT_HOST SHARED_CONN_MQTT_HOST)")"
   MQTT_PORT="$(prompt_int_range MQTT_PORT "MQTT port" "$(shared_conn_default "$env_file" MQTT_PORT SHARED_CONN_MQTT_PORT 1883)" 1 65535)"
   MQTT_USERNAME="$(prompt_string MQTT_USERNAME "MQTT username" "$(shared_conn_default "$env_file" MQTT_USERNAME SHARED_CONN_MQTT_USERNAME)" 0)"
   MQTT_PASSWORD="$(prompt_password_value MQTT_PASSWORD "MQTT password" "$(shared_conn_default "$env_file" MQTT_PASSWORD SHARED_CONN_MQTT_PASSWORD)" 0)"
@@ -1585,13 +1633,13 @@ collect_archive_env() {
   REDIS_HOST="$(prompt_string REDIS_HOST "Redis host" "$(shared_conn_default "$env_file" REDIS_HOST SHARED_CONN_REDIS_HOST "$SHARED_CONN_HOST_FALLBACK")")"
   REDIS_PORT="$(prompt_int_range REDIS_PORT "Redis port" "$(shared_conn_default "$env_file" REDIS_PORT SHARED_CONN_REDIS_PORT 6379)" 1 65535)"
   REDIS_PASSWORD="$(resolve_core_shared_password CORE_REDIS_PASSWORD REDIS_PASSWORD "Redis password" "$env_file" SHARED_CONN_REDIS_PASSWORD)"
-  MQTT_HOST="$(prompt_string MQTT_HOST "MQTT broker host" "$(shared_conn_default "$env_file" MQTT_HOST SHARED_CONN_MQTT_HOST "$SHARED_CONN_HOST_FALLBACK")")"
+  MQTT_HOST="$(prompt_runner_mqtt_host "MQTT broker host" "$(shared_conn_default "$env_file" MQTT_HOST SHARED_CONN_MQTT_HOST)")"
   MQTT_PORT="$(prompt_int_range MQTT_PORT "MQTT port" "$(shared_conn_default "$env_file" MQTT_PORT SHARED_CONN_MQTT_PORT 1883)" 1 65535)"
   MQTT_USERNAME="$(prompt_string MQTT_USERNAME "MQTT username" "$(shared_conn_default "$env_file" MQTT_USERNAME SHARED_CONN_MQTT_USERNAME)" 0)"
   MQTT_PASSWORD="$(prompt_password_value MQTT_PASSWORD "MQTT password" "$(shared_conn_default "$env_file" MQTT_PASSWORD SHARED_CONN_MQTT_PASSWORD)" 0)"
   probe_tcp "$RABBITMQ_HOST" "$RABBITMQ_PORT" "RabbitMQ"
   probe_tcp "$REDIS_HOST" "$REDIS_PORT" "Redis"
-  probe_tcp "$MQTT_HOST" "$MQTT_PORT" "MQTT"
+  probe_mqtt_from_runner_network "$MQTT_HOST" "$MQTT_PORT" "${COMPOSE_PROJECT_NAME:-skyfollower-archive}_default"
 
   # Stashed so a later non-core role in this run (management-ui) defaults
   # to it instead of its own empty .env (see shared_conn_default()).
@@ -2298,6 +2346,14 @@ do_upgrade() {
     found=1
     local role_dir old_version rc
     role_dir="$(dirname "$env_file")"
+    case "$(basename "$role_dir")" in
+      core|archive)
+        if grep -q '^MQTT_HOST=host\.docker\.internal$' "$env_file"; then
+          echo "  ⚠ MQTT_HOST=host.docker.internal in ${env_file}: Ofelia-launched jobs cannot resolve it, so their MQTT statistics do not publish." >&2
+          echo "    Set MQTT_HOST to the broker's hostname or LAN IP, then restart the stack in ${role_dir}." >&2
+        fi
+        ;;
+    esac
     old_version="$(grep '^SKYFOLLOWER_VERSION=' "$env_file" | tail -1 | cut -d= -f2- || true)"
     echo
     echo "-- ${role_dir} --"

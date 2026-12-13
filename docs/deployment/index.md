@@ -131,6 +131,11 @@ format, and the multiple-receiver-instance pattern.
 The two `UK_CAA_*` variables tune the
 [UK CAA registry runner](/runners/uk-caa-registry).
 
+On Core and Archive, `MQTT_HOST` must be a hostname or LAN IP that resolves from any
+container, not `host.docker.internal`: Ofelia-launched runner containers can't
+resolve that name, so their MQTT statistics would never publish. The installer
+rejects it, and `install.sh --upgrade` warns if an existing `.env` still has it.
+
 `RABBITMQ_USERNAME`/`PASSWORD` and `REDIS_PASSWORD` are also what every
 other role's `.env` authenticates with, so the same values must be
 distributed to whichever hosts run `message-processor`, `archive`, and
