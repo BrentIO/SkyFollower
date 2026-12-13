@@ -62,3 +62,8 @@ jobs:
         run: gh workflow run build-container-images.yaml --ref ${{ inputs.version }}
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: Deploy docs
+        run: gh workflow run deploy-docs.yaml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

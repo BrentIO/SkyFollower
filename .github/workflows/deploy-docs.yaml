@@ -8,6 +8,9 @@ on:
       - 'docs/**'
       - 'specs/**'
       - 'README.md'
+      - '*/README.md'
+      - 'runners/*/README.md'
+      - 'tools/*/README.md'
       - '.github/workflows/deploy-docs.yaml'
   workflow_dispatch: {}
 
