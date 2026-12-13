@@ -1,9 +1,10 @@
-"""Tests for the NOAA AWC METAR data runner."""
+"""Tests for the US NOAA Aviation Weather METAR data runner."""
 
 from __future__ import annotations
 
 import gzip
 import importlib.util
+import json
 import os
 import sys
 from unittest.mock import MagicMock, patch
@@ -308,3 +309,19 @@ def test_download_http_error():
 
 def test_ttl_outlasts_two_polls():
     assert METAR_TTL_SECONDS > 2 * METAR_POLL_INTERVAL_SECONDS
+
+
+class TestHomeAssistantNames:
+    def test_device_and_entity_names_use_the_display_name(self):
+        client = MagicMock()
+        with patch.object(_mod, "publish_register") as register:
+            _mod._publish_ha_autodiscovery(client)
+        device = register.call_args.args[1]
+        assert device["name"] == "SkyFollower US \U0001F1FA\U0001F1F8 NOAA Aviation Weather METAR Runner"
+        assert device["model"] == "US \U0001F1FA\U0001F1F8 NOAA Aviation Weather METAR Runner"
+        names = [json.loads(c.args[1])["name"] for c in client.publish.call_args_list]
+        assert names == [
+            "US NOAA Aviation Weather METAR Records Imported",
+            "US NOAA Aviation Weather METAR Last Run At",
+            "US NOAA Aviation Weather METAR Last Run Status",
+        ]

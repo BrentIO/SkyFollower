@@ -29,6 +29,7 @@ import requests
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from shared.config import ConfigError, load_config
+from shared.country_flags import country_flag
 from shared.timing import METAR_FETCH_TIMEOUT_SECONDS, METAR_TTL_SECONDS
 from shared.redis_client import build_redis_client
 from shared.ha_discovery import build_ha_device
@@ -327,15 +328,15 @@ def publish_completion_stats(
 def _publish_ha_autodiscovery(client: mqtt.Client) -> None:
     device = build_ha_device(
         identifier="SkyFollower_runner_us_noaa_awc_metar",
-        name="SkyFollower NOAA AWC METAR Runner",
-        model="NOAA AWC METAR Runner",
+        name=f"SkyFollower US {country_flag('US')} NOAA Aviation Weather METAR Runner",
+        model=f"US {country_flag('US')} NOAA Aviation Weather METAR Runner",
         configuration_url="https://brentio.github.io/SkyFollower/runners/us-noaa-awc-metar.html",
     )
     publish_register(client, device)
     stats = [
-        ("records_imported", "NOAA AWC METAR Records Imported", "mdi:weather-partly-cloudy", "measurement"),
-        ("last_run_at", "NOAA AWC METAR Last Run At", "mdi:clock", None),
-        ("last_run_status", "NOAA AWC METAR Last Run Status", "mdi:check-circle", None),
+        ("records_imported", "US NOAA Aviation Weather METAR Records Imported", "mdi:weather-partly-cloudy", "measurement"),
+        ("last_run_at", "US NOAA Aviation Weather METAR Last Run At", "mdi:clock", None),
+        ("last_run_status", "US NOAA Aviation Weather METAR Last Run Status", "mdi:check-circle", None),
     ]
     for name, friendly_name, icon, state_class in stats:
         payload: dict = {
