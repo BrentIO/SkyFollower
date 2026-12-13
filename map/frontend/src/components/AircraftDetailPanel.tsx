@@ -114,6 +114,8 @@ export function AircraftDetailPanel({
   const flag = data.countryCode != null ? countryFlag(data.countryCode) : null;
   const hasHeaderSubline = data.registration != null || data.icaoHex != null;
   const lookupUrl = data.title != null ? managementUiLookupUrl(managementUiUrl, data.title) : null;
+  const registrationUrl = data.registration != null ? managementUiLookupUrl(managementUiUrl, data.registration) : null;
+  const hexLookupUrl = data.icaoHex != null ? managementUiLookupUrl(managementUiUrl, data.icaoHex) : null;
   const hasBadges = data.military || data.specialLivery != null;
 
   return (
@@ -139,9 +141,27 @@ export function AircraftDetailPanel({
           )}
           {hasHeaderSubline && (
             <div className="mt-1 flex flex-wrap items-baseline gap-2">
-              {data.registration != null && <span className="text-sm">{data.registration}</span>}
+              {data.registration != null && (
+                <span className="text-sm">
+                  {registrationUrl != null ? (
+                    <button type="button" className={LOOKUP_BUTTON} onClick={() => window.open(registrationUrl, "_blank", "noopener,noreferrer")}>
+                      {data.registration}
+                    </button>
+                  ) : (
+                    data.registration
+                  )}
+                </span>
+              )}
               {data.icaoHex != null && (
-                <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{data.icaoHex}</span>
+                <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                  {hexLookupUrl != null ? (
+                    <button type="button" className={LOOKUP_BUTTON} onClick={() => window.open(hexLookupUrl, "_blank", "noopener,noreferrer")}>
+                      {data.icaoHex}
+                    </button>
+                  ) : (
+                    data.icaoHex
+                  )}
+                </span>
               )}
               {flag != null && <span title={data.country ?? data.countryCode ?? undefined}>{flag}</span>}
             </div>
