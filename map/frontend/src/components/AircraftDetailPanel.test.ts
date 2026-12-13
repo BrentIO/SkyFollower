@@ -3,6 +3,7 @@ import { BADGE_BASE, BADGE_CLASSES, LOOKUP_BUTTON, PILL, PILL_GREEN, PILL_RED, S
 // Vite's `?raw` suffix -- the action row is built from four adjacent
 // <ActionButton> JSX call sites, easiest to check for order/props by
 // reading the source text rather than rendering (no jsdom in this project).
+import { managementUiLookupUrl } from "../lib/managementUiLink";
 import panelSource from "./AircraftDetailPanel.tsx?raw";
 import airportBlockSource from "./AirportBlock.tsx?raw";
 import metarSource from "./MetarDetailPanel.tsx?raw";
@@ -187,6 +188,39 @@ describe("ident lookup button", () => {
     expect(LOOKUP_BUTTON).toContain("cursor-pointer");
     expect(LOOKUP_BUTTON).toContain("text-inherit");
     expect(LOOKUP_BUTTON).not.toMatch(/underline|hover:|text-(blue|sky|indigo)/);
+  });
+});
+
+describe("registration lookup button", () => {
+  it("renders the registration as a plain button only when a lookup URL exists", () => {
+    expect(panelSource).toContain("managementUiLookupUrl(managementUiUrl, data.registration)");
+    expect(panelSource).toContain("registrationUrl != null ? (");
+    expect(panelSource).toContain('window.open(registrationUrl, "_blank", "noopener,noreferrer")');
+  });
+
+  it("keeps a hyphenated registration intact in the opened URL", () => {
+    expect(managementUiLookupUrl("https://10.0.0.5:18443", "VQ-BLW")).toBe("https://10.0.0.5:18443/lookup?search=VQ-BLW");
+  });
+
+  it("yields no URL when unconfigured", () => {
+    expect(managementUiLookupUrl(null, "VQ-BLW")).toBeNull();
+    expect(managementUiLookupUrl("", "VQ-BLW")).toBeNull();
+  });
+});
+
+describe("icao hex lookup button", () => {
+  it("renders the hex as a plain button only when a lookup URL exists", () => {
+    expect(panelSource).toContain("managementUiLookupUrl(managementUiUrl, data.icaoHex)");
+    expect(panelSource).toContain("hexLookupUrl != null ? (");
+  });
+
+  it("opens the hex lookup URL in a new tab with noopener,noreferrer", () => {
+    expect(panelSource).toContain('window.open(hexLookupUrl, "_blank", "noopener,noreferrer")');
+  });
+
+  it("builds /lookup?search=<hex> and is null when unconfigured", () => {
+    expect(managementUiLookupUrl("https://ui.example", "A8AE7F")).toBe("https://ui.example/lookup?search=A8AE7F");
+    expect(managementUiLookupUrl(null, "A8AE7F")).toBeNull();
   });
 });
 
