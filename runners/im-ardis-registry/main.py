@@ -266,10 +266,9 @@ def write_to_redis(rows: list[dict], r: redis_lib.Redis, ttl: int) -> int:
             aircraft
             and aircraft.get("manufacturer")
             and aircraft.get("model")
-            and record["icao_hex"] not in mictronics_designators
         ):
             deduced = infer_type_designator(consensus_table, aircraft["manufacturer"], aircraft["model"])
-            if deduced:
+            if deduced and deduced != mictronics_designators.get(record["icao_hex"]):
                 aircraft["type_designator"] = deduced
                 description_code = resolve_description_code(r, deduced)
                 if description_code:

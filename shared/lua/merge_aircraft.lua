@@ -99,6 +99,26 @@ local function apply_manufacturer_model_fallback(result)
     end
 end
 
+local TYPE_IDENTITY_FIELDS = {
+    'type', 'manufacturer_model', 'type_designator', 'description_code', 'manufacturer', 'model',
+}
+
+-- A registry only carries a type_designator it deduced by consensus, so a differing one means the registry wins.
+local function drop_conflicting_mictronics_type(mictronics_doc, registry_doc)
+    if not (mictronics_doc and registry_doc and mictronics_doc.aircraft and registry_doc.aircraft) then
+        return
+    end
+    local registry_designator = registry_doc.aircraft.type_designator
+    local mictronics_designator = mictronics_doc.aircraft.type_designator
+    if is_absent(registry_designator) or is_absent(mictronics_designator)
+        or registry_designator == mictronics_designator then
+        return
+    end
+    for _, field in ipairs(TYPE_IDENTITY_FIELDS) do
+        mictronics_doc.aircraft[field] = nil
+    end
+end
+
 local function resolve_hex_range_country_code(icao_hex)
     -- lookup:icao-code-blocks is a single JSON array covering all
     -- (non-catch-all) VRS code-blocks rows, pre-sorted descending by
@@ -194,6 +214,8 @@ local registry_doc   = registry_raw   and cjson.decode(registry_raw)   or nil
 local livery_doc     = livery_raw     and cjson.decode(livery_raw)     or nil
 
 local data_sources = collect_data_sources(mictronics_doc, registry_doc, livery_doc)
+
+drop_conflicting_mictronics_type(mictronics_doc, registry_doc)
 
 local result = mictronics_doc or {}
 if registry_doc then
