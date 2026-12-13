@@ -53,6 +53,10 @@ licensed — MIT, BSD, Apache-2.0, ISC — and impose no notice obligation).
   frontend renders them as MapLibre icons. The paths themselves are
   unmodified apart from coordinate rounding. Attributed in the map's on-screen
   MapLibre attribution control.
+- **Also used by:** the site favicon (`favicon.svg` and rasters generated from
+  it by `scripts/generate-favicons.py`) shown on the map, management console
+  and docs site. Its aircraft silhouette is the vendored `B722.svg` outline,
+  so the icon is a derivative work distributed under the same GPL-3.0 terms.
 
 ## Weak-copyleft dependencies
 
