@@ -130,6 +130,10 @@ function validateCondition(condition: Condition): string | null {
       if (!String(value).trim()) return "must not be empty";
       return null;
 
+    case "aircraft_registration_country":
+      if (!Array.isArray(value) || value.length === 0) return "at least one country must be selected";
+      return null;
+
     case "matched_rules":
       if (!Array.isArray(value) || value.length === 0) return "at least one rule must be selected";
       return null;

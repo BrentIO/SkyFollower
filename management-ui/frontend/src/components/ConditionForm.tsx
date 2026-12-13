@@ -8,6 +8,7 @@ import {
   type Operator,
   type WakeTurbulenceCategory,
 } from "../api/rules";
+import { COUNTRY_OPTIONS } from "../lib/countries";
 
 interface AreaOption {
   identifier: string;
@@ -42,6 +43,7 @@ const TYPE_LABELS: Record<ConditionType, string> = {
   operator_airline_designator: "Airline Designator",
   aircraft_type_designator: "Aircraft Type Designator",
   aircraft_registration: "Aircraft Registration",
+  aircraft_registration_country: "Aircraft Registration Country",
   aircraft_icao_hex: "Aircraft ICAO Hex",
   aircraft_powerplant_count: "Aircraft Powerplant Count",
   wake_turbulence_category: "Wake Turbulence Category",
@@ -49,7 +51,9 @@ const TYPE_LABELS: Record<ConditionType, string> = {
 };
 
 function defaultValueFor(type: ConditionType): string | string[] {
-  return type === "matched_rules" || type === "receiver_source" ? [] : "";
+  return type === "matched_rules" || type === "receiver_source" || type === "aircraft_registration_country"
+    ? []
+    : "";
 }
 
 // Fixed 3-row list for receiver_source, unlike matched_rules' dynamic list
@@ -423,6 +427,48 @@ function ConditionValueInput({
               {option.name || option.identifier}
             </label>
           ))}
+        </div>
+      );
+    }
+
+    case "aircraft_registration_country": {
+      const selected = Array.isArray(value) ? value : [];
+
+      function toggleCountry(code: string) {
+        onValueChange(
+          selected.includes(code) ? selected.filter((c) => c !== code) : [...selected, code],
+        );
+      }
+
+      const sortedCountries = [...COUNTRY_OPTIONS].sort((a, b) => {
+        const aChecked = selected.includes(a.code);
+        const bChecked = selected.includes(b.code);
+        if (aChecked !== bChecked) return aChecked ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+
+      return (
+        <div className="flex flex-col gap-1">
+          <div
+            className="input flex max-h-40 flex-col gap-1 overflow-y-auto"
+            aria-label="Countries of registration"
+          >
+            {sortedCountries.map((country) => (
+              <label key={country.code} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(country.code)}
+                  onChange={() => toggleCountry(country.code)}
+                />
+                {country.name} ({country.code})
+              </label>
+            ))}
+          </div>
+          <span className="text-xs font-normal text-slate-400">
+            Country of registration, not the operator's country: from the registry when known,
+            otherwise from the ICAO hex allocation. If no country can be resolved, "includes" never
+            matches and "excludes" always matches.
+          </span>
         </div>
       );
     }

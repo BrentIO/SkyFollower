@@ -2,7 +2,7 @@ import { apiClient } from "./client";
 
 // Mirrors management-ui/backend/main.py's Condition/Rule Pydantic models (see
 // CLAUDE.md's Conditions table). `value` is a string for every type except
-// `matched_rules` and `receiver_source`, which are string lists.
+// `matched_rules`, `receiver_source` and `aircraft_registration_country`, which are string lists.
 export const CONDITION_TYPES = [
   "altitude",
   "heading",
@@ -17,6 +17,7 @@ export const CONDITION_TYPES = [
   "operator_airline_designator",
   "aircraft_type_designator",
   "aircraft_registration",
+  "aircraft_registration_country",
   "aircraft_icao_hex",
   "aircraft_powerplant_count",
   "wake_turbulence_category",
@@ -29,7 +30,7 @@ export const OPERATORS = ["equals", "minimum", "maximum", "in_list", "not_in_lis
 
 export type Operator = (typeof OPERATORS)[number];
 
-// `in_list`/`not_in_list` only ever apply to `matched_rules`, where
+// `in_list`/`not_in_list` apply to `matched_rules` and `aircraft_registration_country`, where
 // "includes"/"excludes" reads better than the raw wire values.
 export const OPERATOR_LABELS: Record<Operator, string> = {
   equals: "equals",
@@ -56,6 +57,7 @@ export const OPERATORS_BY_TYPE: Record<ConditionType, readonly Operator[]> = {
   operator_airline_designator: ["equals"],
   aircraft_type_designator: ["equals"],
   aircraft_registration: ["equals"],
+  aircraft_registration_country: ["in_list", "not_in_list"],
   aircraft_icao_hex: ["equals"],
   wake_turbulence_category: ["equals"],
   area: ["equals"],

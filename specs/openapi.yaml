@@ -116,8 +116,23 @@ paths:
                   - type: date
                     operator: maximum
                     value: 2027-06-27T18:50Z
-              Air Force One overhead, verified via 1090:
+              Foreign military aircraft:
                 value: &id005
+                  name: Foreign military aircraft
+                  description: Military aircraft not registered in the US; also fires
+                    when the country cannot be resolved
+                  identifier: foreign_military
+                  enabled: true
+                  conditions:
+                  - type: military
+                    operator: equals
+                    value: 'true'
+                  - type: aircraft_registration_country
+                    operator: not_in_list
+                    value:
+                    - US
+              Air Force One overhead, verified via 1090:
+                value: &id006
                   name: Air Force One overhead, verified via 1090
                   description: ADFDF8 (Air Force One) force-archived only when actually
                     received via 1090MHz ADS-B, not merely via an EXTERNAL-tagged
@@ -154,8 +169,10 @@ paths:
                   value: *id003
                 B-52 Force Persist Window:
                   value: *id004
-                Air Force One overhead, verified via 1090:
+                Foreign military aircraft:
                   value: *id005
+                Air Force One overhead, verified via 1090:
+                  value: *id006
         '409':
           description: Identifier already exists
           content:
@@ -170,10 +187,10 @@ paths:
                 $ref: '#/components/schemas/ErrorDetail'
               examples:
                 Rule has no conditions:
-                  value: &id006
+                  value: &id007
                     detail: 'Rule #0 invalid: rule ''bad-rule'' has no conditions'
                 Identifier contains spaces:
-                  value: &id007
+                  value: &id008
                     detail: 'Rule #0 invalid: identifier ''my rule'' must be non-empty
                       and contain no spaces'
         '500':
@@ -217,8 +234,10 @@ paths:
                   value: *id003
                 B-52 Force Persist Window:
                   value: *id004
-                Air Force One overhead, verified via 1090:
+                Foreign military aircraft:
                   value: *id005
+                Air Force One overhead, verified via 1090:
+                  value: *id006
         '404':
           description: Not found
           content:
@@ -264,8 +283,10 @@ paths:
                 value: *id003
               B-52 Force Persist Window:
                 value: *id004
-              Air Force One overhead, verified via 1090:
+              Foreign military aircraft:
                 value: *id005
+              Air Force One overhead, verified via 1090:
+                value: *id006
       responses:
         '200':
           description: Successful Response
@@ -282,8 +303,10 @@ paths:
                   value: *id003
                 B-52 Force Persist Window:
                   value: *id004
-                Air Force One overhead, verified via 1090:
+                Foreign military aircraft:
                   value: *id005
+                Air Force One overhead, verified via 1090:
+                  value: *id006
         '404':
           description: Not found
           content:
@@ -298,9 +321,9 @@ paths:
                 $ref: '#/components/schemas/ErrorDetail'
               examples:
                 Rule has no conditions:
-                  value: *id006
-                Identifier contains spaces:
                   value: *id007
+                Identifier contains spaces:
+                  value: *id008
         '500':
           description: Redis error
           content:
@@ -386,7 +409,7 @@ paths:
               $ref: '#/components/schemas/Area'
             examples:
               Long Island (LI):
-                value: &id008
+                value: &id009
                   identifier: LI
                   name: Long Island
                   geometry:
@@ -425,7 +448,7 @@ paths:
                       - - -73.8006591796875
                         - 40.82835864973048
               ILS 17L approach corridor:
-                value: &id009
+                value: &id010
                   identifier: ILS_17L
                   name: ILS 17L
                   geometry:
@@ -440,7 +463,7 @@ paths:
                     - - -81.2825847
                       - 28.4436808
               SHREK2 waypoint:
-                value: &id010
+                value: &id011
                   identifier: SHREK2
                   name: SHREK2
                   geometry:
@@ -458,11 +481,11 @@ paths:
                 $ref: '#/components/schemas/Area'
               examples:
                 Long Island (LI):
-                  value: *id008
-                ILS 17L approach corridor:
                   value: *id009
-                SHREK2 waypoint:
+                ILS 17L approach corridor:
                   value: *id010
+                SHREK2 waypoint:
+                  value: *id011
         '409':
           description: Identifier already exists
           content:
@@ -477,7 +500,7 @@ paths:
                 $ref: '#/components/schemas/ErrorDetail'
               examples:
                 Identifier contains spaces or invalid geometry:
-                  value: &id011
+                  value: &id012
                     detail: Area 'Long Island' failed validation (check identifier
                       has no spaces and geometry is a valid Polygon)
         '500':
@@ -514,11 +537,11 @@ paths:
                 $ref: '#/components/schemas/Area'
               examples:
                 Long Island (LI):
-                  value: *id008
-                ILS 17L approach corridor:
                   value: *id009
-                SHREK2 waypoint:
+                ILS 17L approach corridor:
                   value: *id010
+                SHREK2 waypoint:
+                  value: *id011
         '404':
           description: Not found
           content:
@@ -557,11 +580,11 @@ paths:
               $ref: '#/components/schemas/Area'
             examples:
               Long Island (LI):
-                value: *id008
-              ILS 17L approach corridor:
                 value: *id009
-              SHREK2 waypoint:
+              ILS 17L approach corridor:
                 value: *id010
+              SHREK2 waypoint:
+                value: *id011
       responses:
         '200':
           description: Successful Response
@@ -571,11 +594,11 @@ paths:
                 $ref: '#/components/schemas/Area'
               examples:
                 Long Island (LI):
-                  value: *id008
-                ILS 17L approach corridor:
                   value: *id009
-                SHREK2 waypoint:
+                ILS 17L approach corridor:
                   value: *id010
+                SHREK2 waypoint:
+                  value: *id011
         '404':
           description: Not found
           content:
@@ -590,7 +613,7 @@ paths:
                 $ref: '#/components/schemas/ErrorDetail'
               examples:
                 Identifier contains spaces or invalid geometry:
-                  value: *id011
+                  value: *id012
         '500':
           description: Redis error
           content:
@@ -750,55 +773,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/airports/{code}:
-    get:
-      tags:
-      - reference-data
-      summary: Get Airport
-      description: A 3-character code is matched against IATA codes first, then against
-        an airport's own 3-character local code (e.g. 2J9); an IATA match wins a collision.
-        A 4-character code is a direct lookup. Either falls back to an alternate code (airport_alias,
-        e.g. an ICAO or GPS code that differs from the airport's ident). The METAR attached is the one stored
-        under the airport's own code.
-      operationId: get_airport_api_airports__code__get
-      parameters:
-      - name: code
-        in: path
-        required: true
-        schema:
-          type: string
-          title: Code
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AirportWithMetar'
-        '404':
-          description: Not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorDetail'
-        '500':
-          description: Redis error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorDetail'
-        '503':
-          description: Search index not ready yet -- data hasn't been loaded
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorDetail'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /api/metar:
     get:
       tags:
@@ -854,6 +828,55 @@ paths:
                 $ref: '#/components/schemas/ErrorDetail'
         '500':
           description: Redis error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetail'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/airports/{code}:
+    get:
+      tags:
+      - reference-data
+      summary: Get Airport
+      description: A 3-character code is matched against IATA codes first, then against
+        an airport's own 3-character local code (e.g. 2J9); an IATA match wins a collision.
+        A 4-character code is a direct lookup. Either falls back to an alternate code
+        (airport_alias, e.g. an ICAO or GPS code that differs from the airport's ident).
+        The METAR attached is the one stored under the airport's own code.
+      operationId: get_airport_api_airports__code__get
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Code
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AirportWithMetar'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetail'
+        '500':
+          description: Redis error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetail'
+        '503':
+          description: Search index not ready yet -- data hasn't been loaded
           content:
             application/json:
               schema:
@@ -1315,201 +1338,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/flights:
-    get:
-      tags:
-      - flights
-      summary: Get Flights
-      description: Served by the map service (map/main.py), not this file's
-        management-ui backend -- included here so the whole system's REST
-        surface has one spec. One object per currently-*visible* aircraft
-        (an aircraft past the hide window with no traffic since is omitted
-        until it either reappears or is fully evicted -- see
-        map/README.md's Lifecycle section), the same merged current-state
-        shape carried by the WebSocket `metadata` event documented in
-        specs/asyncapi.yaml.
-      operationId: get_flights_api_flights_get
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: '#/components/schemas/MapFlight'
-                type: array
-                title: Response Get Flights Api Flights Get
-  /api/flights/{icao_hex}:
-    get:
-      tags:
-      - flights
-      summary: Get Flight
-      description: Served by the map service (map/main.py), not this file's
-        management-ui backend -- included here so the whole system's REST
-        surface has one spec. One aircraft's merged current-state (same
-        per-aircraft shape as GET /api/flights) plus a `trail` array of
-        every accumulated {lat, lon, alt} point for the current flight,
-        oldest first -- the map service's own server-side trail
-        (flight:trail:{icao_hex}), which the frontend fetches when an
-        aircraft is selected so the drawn trail covers the whole flight and
-        survives a page reload. HTTP 404 when the aircraft isn't currently
-        tracked (never seen, or evicted after the evict window of silence).
-      operationId: get_flight_api_flights__icao_hex__get
-      parameters:
-      - name: icao_hex
-        in: path
-        required: true
-        schema:
-          type: string
-          title: Icao Hex
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MapFlightHistory'
-        '404':
-          description: Aircraft is not currently tracked
-  /api/processors:
-    get:
-      tags:
-      - flights
-      summary: Get Processor Status
-      description: Served by the map service (map/main.py), not this file's
-        management-ui backend -- included here so the whole system's REST
-        surface has one spec. Per-message-processor liveness roster this map
-        instance has derived from UDP `heartbeat`/`position`/`metadata`
-        traffic carrying `processor_id` since its own dedicated Redis last
-        reset (a full map + map-redis restart -- see map/README.md), plus
-        the aggregated `overall` status the frontend's connection indicator
-        renders.
-      operationId: get_processor_status_api_processors_get
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProcessorRosterResponse'
-  /api/config:
-    get:
-      tags:
-      - config
-      summary: Get Config
-      description: Served by the map service (map/main.py), not this file's
-        management-ui backend -- included here so the whole system's REST
-        surface has one spec. Runtime configuration for the frontend. `center`
-        is null unless MAP_CENTER_LATITUDE/LONGITUDE are both set;
-        `management_ui` is null unless MAP_MANAGEMENT_UI_URL is set, and a
-        non-null value makes the frontend show its Management UI button.
-      operationId: get_config_api_config_get
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  center:
-                    type: object
-                    nullable: true
-                    properties:
-                      latitude:
-                        type: number
-                      longitude:
-                        type: number
-                  management_ui:
-                    type: object
-                    nullable: true
-                    properties:
-                      url:
-                        type: string
-                        example: https://10.0.0.5:18443
-  /api/range-outline:
-    get:
-      tags:
-      - range-outline
-      summary: Get Range Outline
-      description: Served by the map service (map/main.py), not this file's
-        management-ui backend -- included here so the whole system's REST
-        surface has one spec. The daily reception range outline -- the
-        farthest aircraft received per compass bearing, split by altitude
-        band -- as a GeoJSON FeatureCollection with one 3-D `Polygon`
-        Feature per altitude band plus an `envelope` Feature. No `date`
-        parameter returns today's live outline (accumulating from empty
-        since 00:00 UTC); `date=YYYY-MM-DD` returns that day's finalised
-        snapshot from disk (HTTP 404 once past the 30-day retention
-        window). `band=<label>` narrows to one band; `band=envelope`
-        returns only the envelope. An empty FeatureCollection when no
-        MAP_CENTER_LATITUDE/LONGITUDE is configured.
-      operationId: get_range_outline_api_range_outline_get
-      parameters:
-      - name: date
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Date
-      - name: band
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Band
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RangeOutlineFeatureCollection'
-        '400':
-          description: date is not YYYY-MM-DD
-        '404':
-          description: no snapshot for that date (past the retention window)
-    delete:
-      tags:
-      - range-outline
-      summary: Reset Range Outline
-      description: Served by the map service (map/main.py). Clears the
-        in-progress day's outline -- the Redis hash and today's snapshot
-        file. Finalised past days are untouched.
-      operationId: reset_range_outline_api_range_outline_delete
-      responses:
-        '204':
-          description: Successful Response
-  /api/range-outline/dates:
-    get:
-      tags:
-      - range-outline
-      summary: Get Range Outline Dates
-      description: Served by the map service (map/main.py). Which outlines
-        can be requested via `GET /api/range-outline?date=` -- `"today"`
-        (the live outline) followed by every finalised `YYYY-MM-DD` still
-        on disk, newest first.
-      operationId: get_range_outline_dates_api_range_outline_dates_get
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  dates:
-                    type: array
-                    items:
-                      type: string
-                    title: Dates
-                required:
-                - dates
-                title: RangeOutlineDatesResponse
 components:
   schemas:
     AircraftIcaoHexCondition:
@@ -1653,22 +1481,15 @@ components:
       required:
       - icao_hex
       title: AircraftRecord
-      description: 'Aircraft registration and type enrichment.
+      description: 'Aircraft registration and type enrichment. Written across three
 
-        Written across three Redis keys — aircraft:mictronics:{icao_hex}
+        Redis keys (aircraft:mictronics/registry/livery:{icao_hex}) and
 
-        (Mictronics), aircraft:registry:{icao_hex} (country registry runners),
+        deep-merged at read time by shared/lua/merge_aircraft.lua, later
 
-        and aircraft:livery:{icao_hex} (the airportwebcams-special-liveries runner)
-        —
+        sources winning on overlap. Field names match the AROI
 
-        and deep-merged at read time by shared/lua/merge_aircraft.lua, with
-
-        later sources in that list winning on any field overlap. This shape is
-
-        the merged result. Field names match the AROI /registration/icao_hex/{hex}
-
-        response.'
+        /registration/icao_hex/{hex} response.'
     AircraftRegistrationCondition:
       properties:
         type:
@@ -1690,6 +1511,38 @@ components:
       - operator
       - value
       title: AircraftRegistrationCondition
+    AircraftRegistrationCountryCondition:
+      properties:
+        type:
+          type: string
+          const: aircraft_registration_country
+          title: Type
+        operator:
+          type: string
+          enum:
+          - in_list
+          - not_in_list
+          title: Operator
+        value:
+          items:
+            type: string
+            pattern: ^[A-Za-z]{2}$
+          type: array
+          minItems: 1
+          title: Value
+          description: 'ISO 3166-1 alpha-2 country codes (case-insensitive, stored
+            upper-case, no duplicates). Matches the aircraft''s country of registration,
+            not the operator''s country: the registry runner''s country_code when
+            one supplies it, otherwise the country the aircraft''s ICAO hex is allocated
+            to. When no country resolves (hex in an unallocated or reserved range),
+            in_list never matches and not_in_list always matches.'
+      additionalProperties: false
+      type: object
+      required:
+      - type
+      - operator
+      - value
+      title: AircraftRegistrationCountryCondition
     AircraftTypeDesignatorCondition:
       properties:
         type:
@@ -1833,180 +1686,6 @@ components:
       required:
       - icao_code
       title: AirportWithMetar
-    MetarCloud:
-      properties:
-        cover:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Cover
-        base_ft:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Base Ft
-      type: object
-      title: MetarCloud
-    MetarReport:
-      properties:
-        station_id:
-          type: string
-          title: Station Id
-        lat:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Lat
-        lon:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Lon
-        observed_at:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Observed At
-        flight_category:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Flight Category
-        raw:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Raw
-        wind_variable:
-          anyOf:
-          - type: boolean
-          - type: 'null'
-          title: Wind Variable
-        wind_dir_deg:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Wind Dir Deg
-        wind_speed_kt:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Wind Speed Kt
-        wind_gust_kt:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Wind Gust Kt
-        visibility_sm:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Visibility Sm
-        weather:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Weather
-        clouds:
-          anyOf:
-          - items:
-              $ref: '#/components/schemas/MetarCloud'
-            type: array
-          - type: 'null'
-          title: Clouds
-        sky_clear:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Sky Clear
-        temperature_c:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Temperature C
-        dewpoint_c:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Dewpoint C
-        altimeter_inhg:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Altimeter Inhg
-      type: object
-      required:
-      - station_id
-      title: MetarReport
-    MetarStation:
-      properties:
-        icao_code:
-          type: string
-          title: ICAO Code
-        iata_code:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Iata Code
-        name:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Name
-        city:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: City
-        region:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Region
-        region_code:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Region Code
-        country:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Country
-        country_code:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Country Code
-        latitude:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Latitude
-        longitude:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Longitude
-        phonic:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Phonic
-        metar:
-          $ref: '#/components/schemas/MetarReport'
-        distance_nm:
-          type: number
-          title: Distance Nm
-      type: object
-      required:
-      - icao_code
-      - metar
-      - distance_nm
-      title: MetarStation
-      description: 'Airport fields are absent for a station with no airport record;
-
-        icao_code then falls back to the report''s station_id.'
     AltitudeCondition:
       properties:
         type:
@@ -2166,13 +1845,12 @@ components:
       - last_message
       - token
       title: ArchiveSearchResultRow
-      description: 'One archive_parquet_index row, minus s3_key (never sent to the
+      description: 'One archive_parquet_index row, minus s3_key, plus the flight''s
+        own
 
-        browser -- see "Flight fetch" below) plus the flight''s own uuid (parsed
+        uuid (parsed server-side from s3_key) and an encrypted, opaque token in
 
-        server-side from s3_key, not a column in the index itself) and an
-
-        encrypted, opaque token in s3_key''s place.'
+        s3_key''s place.'
     ArchiveSearchResultsPage:
       properties:
         rows:
@@ -2303,16 +1981,15 @@ components:
       - geometry
       title: Area
       description: 'A named GeoJSON area (Polygon, LineString, or Point). Only a Polygon
+        is
 
-        area is usable as a rules'' `area` condition''s value (matched against
+        usable as a rule''s `area` condition value (matched against `identifier`,
 
-        `identifier`, not `name`) -- message-processor/rules_engine.py skips
+        not `name`) -- rules_engine.py skips any other geometry type there.
 
-        any other geometry type there. `identifier` is the routing key used in
+        `identifier` is the /api/areas/{identifier} routing key and must not
 
-        /api/areas/{identifier} and must not contain spaces; `name` is a
-
-        free-text display label and may.'
+        contain spaces; `name` is a free-text label and may.'
       examples:
       - geometry:
           coordinates:
@@ -2439,6 +2116,16 @@ components:
         icao_hex:
           type: string
           title: Icao Hex
+        country:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Country
+        country_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Country Code
         squawk:
           anyOf:
           - type: string
@@ -2640,260 +2327,6 @@ components:
       - type
       - coordinates
       title: LineStringGeometry
-    MapFlight:
-      properties:
-        icao_hex:
-          type: string
-          title: Icao Hex
-        lat:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Lat
-        lon:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Lon
-        alt:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Alt
-          description: feet MSL
-        velocity:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Velocity
-          description: knots
-        hdg:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Hdg
-          description: degrees 0-359
-        vs:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Vs
-          description: ft/min; negative = descending
-        aircraft:
-          anyOf:
-          - additionalProperties: true
-            type: object
-          - type: 'null'
-          title: Aircraft
-        ident:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Ident
-        operator:
-          anyOf:
-          - additionalProperties: true
-            type: object
-          - type: 'null'
-          title: Operator
-        registrant:
-          anyOf:
-          - additionalProperties: true
-            type: object
-          - type: 'null'
-          title: Registrant
-        squawk:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Squawk
-        origin:
-          anyOf:
-          - additionalProperties: true
-            type: object
-          - type: 'null'
-          title: Origin
-        destination:
-          anyOf:
-          - additionalProperties: true
-            type: object
-          - type: 'null'
-          title: Destination
-        receiver_sources:
-          items:
-            type: string
-          type: array
-          title: Receiver Sources
-        force_archive:
-          anyOf:
-          - type: boolean
-          - type: 'null'
-          title: Force Archive
-        first_message:
-          anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
-          title: First Message
-        last_message:
-          anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
-          title: Last Message
-        total_messages:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Total Messages
-        matched_rules:
-          items:
-            type: string
-          type: array
-          title: Matched Rules
-      type: object
-      required:
-      - icao_hex
-      title: MapFlight
-      description: >-
-        One aircraft's full merged current-state, as held in the map
-        service's dedicated Redis (map/state_store.py's FlightStateStore --
-        flight:detail:{icao_hex}). icao_hex is always present; every other
-        field is present only once message-processor has sent a
-        position/metadata UDP packet carrying it for this aircraft, and is
-        entirely absent from the JSON (not sent as null) when not yet
-        known -- shown here as nullable purely for schema-generation
-        consistency with the rest of this document (see FlightView's
-        description above for the same convention). Same shape as the
-        WebSocket `metadata` event in specs/asyncapi.yaml (which adds a
-        `type` key on top of this) -- kept in sync manually between the two
-        spec files, since this repo has no cross-file $ref tooling between
-        asyncapi.yaml and openapi.yaml.
-    MapTrailPoint:
-      properties:
-        lat:
-          type: number
-          title: Lat
-        lon:
-          type: number
-          title: Lon
-        alt:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Alt
-      type: object
-      required:
-      - lat
-      - lon
-      - alt
-      title: MapTrailPoint
-      description: >-
-        One point of a flight's accumulated trail (map/state_store.py's
-        flight:trail:{icao_hex}). `alt` is null where altitude wasn't known
-        when the point was recorded. Wire field names match the `position`
-        WebSocket event.
-    MapFlightHistory:
-      allOf:
-      - $ref: '#/components/schemas/MapFlight'
-      - properties:
-          trail:
-            items:
-              $ref: '#/components/schemas/MapTrailPoint'
-            type: array
-            title: Trail
-        type: object
-        required:
-        - trail
-      title: MapFlightHistory
-      description: >-
-        GET /api/flights/{icao_hex}'s body: one aircraft's merged
-        current-state (a MapFlight) plus `trail`, every accumulated
-        {lat, lon, alt} point for the current flight, oldest first, capped
-        server-side at the most recent MAX_TRAIL_POINTS. `trail` is [] when
-        the aircraft is known but has only sent velocity/heading-only
-        position packets so far.
-    RangeOutlineFeatureCollection:
-      type: object
-      properties:
-        type:
-          type: string
-          const: FeatureCollection
-        features:
-          type: array
-          items:
-            type: object
-            properties:
-              type:
-                type: string
-                const: Feature
-              geometry:
-                type: object
-                properties:
-                  type:
-                    type: string
-                    const: Polygon
-                  coordinates:
-                    type: array
-                    description: >-
-                      GeoJSON Polygon coordinates -- a single closed linear
-                      ring of [longitude, latitude, altitude_ft] positions,
-                      one per bearing bucket, in ascending bearing order,
-                      with the first position repeated at the end.
-                    items:
-                      type: array
-                      items:
-                        type: array
-                        items:
-                          type: number
-              properties:
-                type: object
-                properties:
-                  band:
-                    type: string
-                    description: >-
-                      Altitude band label (e.g. "10000-20000", "40000+") or
-                      "envelope" for the farthest-per-bearing polygon across
-                      all bands.
-                  point_count:
-                    type: integer
-                  max_range_nm:
-                    type: number
-        properties:
-          type: object
-          properties:
-            date:
-              type: string
-              description: YYYY-MM-DD (UTC) this outline is for.
-            generated_at:
-              type: string
-              format: date-time
-            point_count:
-              type: integer
-            max_range_nm:
-              type: number
-            center:
-              anyOf:
-              - type: object
-                properties:
-                  lat:
-                    type: number
-                  lon:
-                    type: number
-              - type: 'null'
-      required:
-      - type
-      - features
-      - properties
-      title: RangeOutlineFeatureCollection
-      description: >-
-        GET /api/range-outline's body. A GeoJSON FeatureCollection: one
-        3-D Polygon Feature per altitude band that has at least three
-        bearing points, plus an `envelope` Feature (the farthest point per
-        bearing across all bands). A band with fewer than three points is
-        omitted; the whole `features` array is empty when no
-        MAP_CENTER_LATITUDE/LONGITUDE is configured or nothing has been
-        received yet.
     MatchedRulesCondition:
       properties:
         type:
@@ -2919,6 +2352,180 @@ components:
       - operator
       - value
       title: MatchedRulesCondition
+    MetarCloud:
+      properties:
+        cover:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cover
+        base_ft:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Base Ft
+      type: object
+      title: MetarCloud
+    MetarReport:
+      properties:
+        station_id:
+          type: string
+          title: Station Id
+        lat:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Lat
+        lon:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Lon
+        observed_at:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Observed At
+        flight_category:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Flight Category
+        raw:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Raw
+        wind_variable:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Wind Variable
+        wind_dir_deg:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Wind Dir Deg
+        wind_speed_kt:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Wind Speed Kt
+        wind_gust_kt:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Wind Gust Kt
+        visibility_sm:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Visibility Sm
+        weather:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Weather
+        clouds:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/MetarCloud'
+            type: array
+          - type: 'null'
+          title: Clouds
+        sky_clear:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Sky Clear
+        temperature_c:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Temperature C
+        dewpoint_c:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Dewpoint C
+        altimeter_inhg:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Altimeter Inhg
+      type: object
+      required:
+      - station_id
+      title: MetarReport
+    MetarStation:
+      properties:
+        icao_code:
+          type: string
+          title: ICAO Code
+        iata_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Iata Code
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        region:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Region
+        region_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Region Code
+        country:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Country
+        country_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Country Code
+        latitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Latitude
+        longitude:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Longitude
+        phonic:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phonic
+        metar:
+          $ref: '#/components/schemas/MetarReport'
+        distance_nm:
+          type: number
+          title: Distance Nm
+      type: object
+      required:
+      - icao_code
+      - metar
+      - distance_nm
+      title: MetarStation
+      description: 'Airport fields are absent for a station with no airport record;
+
+        icao_code then falls back to the report''s station_id.'
     MilitaryCondition:
       properties:
         type:
@@ -2993,11 +2600,11 @@ components:
       required:
       - airline_designator
       title: OperatorRecord
-      description: 'Airline operator enrichment.
+      description: 'Airline operator enrichment. Stored in Redis at
 
-        Stored in Redis at operator:{designator}. Shape matches the AROI
+        operator:{designator}. Shape matches the AROI /operator/{designator}
 
-        /operator/{designator} response.'
+        response.'
     PointGeometry:
       properties:
         type:
@@ -3048,64 +2655,6 @@ components:
           title: Type
       type: object
       title: PowerplantInfo
-    ProcessorStatus:
-      properties:
-        processor_id:
-          type: string
-          title: Processor Id
-          description: MESSAGE_PROCESSOR_ID of the rostered instance
-        last_seen:
-          type: number
-          format: float
-          title: Last Seen
-          description: Unix timestamp (seconds) this map instance last received
-            any UDP message carrying this processor_id
-        status:
-          type: string
-          enum:
-          - green
-          - amber
-          - red
-          title: Status
-      type: object
-      required:
-      - processor_id
-      - last_seen
-      - status
-      title: ProcessorStatus
-      description: >-
-        One rostered message processor's liveness. green ("Connected") when
-        last_seen is at most MAP_PROCESSOR_GREEN_MAX_AGE_SECONDS ago (15s,
-        three missed 5s heartbeats); amber ("Reconnecting") up to
-        MAP_PROCESSOR_AMBER_MAX_AGE_SECONDS (60s, twelve missed
-        heartbeats); red ("Disconnected") beyond that -- both thresholds are
-        fixed constants in shared/timing.py.
-    ProcessorRosterResponse:
-      properties:
-        overall:
-          type: string
-          enum:
-          - green
-          - amber
-          - red
-          title: Overall
-        processors:
-          items:
-            $ref: '#/components/schemas/ProcessorStatus'
-          type: array
-          title: Processors
-      type: object
-      required:
-      - overall
-      - processors
-      title: ProcessorRosterResponse
-      description: >-
-        GET /api/processors' response body. `processors` is sorted by
-        processor_id, not recency, for a stable response shape; a processor
-        never seen this session is simply absent (no placeholder entry).
-        `overall` is green only when every rostered processor is green,
-        red only when every rostered processor is red (or the roster is
-        empty -- nothing has ever been received), amber otherwise.
     ReceiverSourceCondition:
       properties:
         type:
@@ -3161,29 +2710,18 @@ components:
       required:
       - ident
       title: RouteLookup
-      description: 'Resolved route for a flight ident. `ident` echoes the path parameter
+      description: 'Resolved route for a flight ident. `origin`/`destination` are
+        the
 
-        used to resolve it, so the frontend doesn''t have to separately remember
+        first/last airport in the resolved sequence; `stops` is the full
 
-        what it searched for. `origin`/`destination` are the first/last airport
+        sequence, duplicates preserved. `operator` is resolved from the ident''s
 
-        in the resolved sequence (a quick-glance header); `stops` is the full
+        ICAO airline-designator prefix and is best-effort -- when the route
 
-        sequence in order, duplicates preserved (e.g. a round trip returns the
+        itself is unknown but the operator resolves, origin/destination/stops
 
-        same airport at both ends). `operator` is resolved from the ident''s
-
-        ICAO airline-designator prefix (same logic as message-processor''s
-
-        `_enrich_operator`) and is best-effort -- a route still resolves
-
-        without one. When the route itself is unknown but the operator
-
-        resolves (e.g. a part-135 operator with no scheduled-service route
-
-        data), `origin`/`destination`/`stops` are omitted rather than the
-
-        endpoint 404ing.'
+        are simply omitted rather than 404ing.'
     Rule:
       properties:
         name:
@@ -3223,6 +2761,7 @@ components:
             - $ref: '#/components/schemas/OperatorAirlineDesignatorCondition'
             - $ref: '#/components/schemas/AircraftTypeDesignatorCondition'
             - $ref: '#/components/schemas/AircraftRegistrationCondition'
+            - $ref: '#/components/schemas/AircraftRegistrationCountryCondition'
             - $ref: '#/components/schemas/AircraftIcaoHexCondition'
             - $ref: '#/components/schemas/AircraftPowerplantCountCondition'
             - $ref: '#/components/schemas/WakeTurbulenceCategoryCondition'
@@ -3234,6 +2773,7 @@ components:
                 aircraft_icao_hex: '#/components/schemas/AircraftIcaoHexCondition'
                 aircraft_powerplant_count: '#/components/schemas/AircraftPowerplantCountCondition'
                 aircraft_registration: '#/components/schemas/AircraftRegistrationCondition'
+                aircraft_registration_country: '#/components/schemas/AircraftRegistrationCountryCondition'
                 aircraft_type_designator: '#/components/schemas/AircraftTypeDesignatorCondition'
                 altitude: '#/components/schemas/AltitudeCondition'
                 area: '#/components/schemas/AreaCondition'
@@ -3259,23 +2799,16 @@ components:
       title: Rule
       description: 'A notification rule. Fires at most once per flight per `identifier`.
 
-        `identifier` is the routing key used in /api/rules/{identifier} and must
+        `identifier` is the /api/rules/{identifier} routing key and must not
 
-        not contain spaces; `name` is a free-text display label and may.
+        contain spaces; `name` is a free-text label and may.
 
-        Documents the shape of a normal (enabled) rule -- RulesEngine
 
-        additionally tolerates a disabled placeholder rule with only
+        Documents a normal (enabled) rule only -- RulesEngine additionally
 
-        `enabled: false` and nothing else, silently skipping it rather than
+        tolerates a disabled placeholder rule with just {"enabled": false},
 
-        validating it; that leniency is a narrow exception this model doesn''t
-
-        allow, so that shape can no longer be created/updated through this API
-
-        (only by writing directly to Redis) -- see the "Schema models" comment
-
-        above.'
+        which this model doesn''t allow (see the Schema models note above).'
       examples:
       - conditions:
         - operator: maximum
@@ -3344,6 +2877,19 @@ components:
         force_archive: true
         identifier: b52_force_persist_2026_2027
         name: B-52 Force Persist Window
+      - conditions:
+        - operator: equals
+          type: military
+          value: 'true'
+        - operator: not_in_list
+          type: aircraft_registration_country
+          value:
+          - US
+        description: Military aircraft not registered in the US; also fires when the
+          country cannot be resolved
+        enabled: true
+        identifier: foreign_military
+        name: Foreign military aircraft
       - conditions:
         - operator: equals
           type: aircraft_icao_hex
@@ -3401,6 +2947,7 @@ components:
             - $ref: '#/components/schemas/OperatorAirlineDesignatorCondition'
             - $ref: '#/components/schemas/AircraftTypeDesignatorCondition'
             - $ref: '#/components/schemas/AircraftRegistrationCondition'
+            - $ref: '#/components/schemas/AircraftRegistrationCountryCondition'
             - $ref: '#/components/schemas/AircraftIcaoHexCondition'
             - $ref: '#/components/schemas/AircraftPowerplantCountCondition'
             - $ref: '#/components/schemas/WakeTurbulenceCategoryCondition'
@@ -3412,6 +2959,7 @@ components:
                 aircraft_icao_hex: '#/components/schemas/AircraftIcaoHexCondition'
                 aircraft_powerplant_count: '#/components/schemas/AircraftPowerplantCountCondition'
                 aircraft_registration: '#/components/schemas/AircraftRegistrationCondition'
+                aircraft_registration_country: '#/components/schemas/AircraftRegistrationCountryCondition'
                 aircraft_type_designator: '#/components/schemas/AircraftTypeDesignatorCondition'
                 altitude: '#/components/schemas/AltitudeCondition'
                 area: '#/components/schemas/AreaCondition'
@@ -3446,14 +2994,12 @@ components:
       - enabled
       - conditions
       title: RuleWithTriggerCounts
-      description: '`Rule` plus its trigger-count read-outs. Response-only: these
-        two
+      description: '`Rule` plus its trigger-count read-outs, computed fresh from Redis
+        on
 
-        fields are computed fresh from Redis on every GET (see
+        every GET (see `_rule_trigger_counts`). Response-only -- POST/PUT still
 
-        `_rule_trigger_counts`), never accepted on POST/PUT -- the create/update
-
-        endpoints keep the plain `Rule` body model.'
+        use the plain `Rule` body model.'
       examples:
       - conditions:
         - operator: maximum
@@ -3522,6 +3068,19 @@ components:
         force_archive: true
         identifier: b52_force_persist_2026_2027
         name: B-52 Force Persist Window
+      - conditions:
+        - operator: equals
+          type: military
+          value: 'true'
+        - operator: not_in_list
+          type: aircraft_registration_country
+          value:
+          - US
+        description: Military aircraft not registered in the US; also fires when the
+          country cannot be resolved
+        enabled: true
+        identifier: foreign_military
+        name: Foreign military aircraft
       - conditions:
         - operator: equals
           type: aircraft_icao_hex

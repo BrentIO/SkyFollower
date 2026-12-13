@@ -762,6 +762,11 @@ class TestConditionOperatorEnforcement:
         {"type": "aircraft_icao_hex", "operator": "minimum", "value": "A8AE7F"},
         {"type": "wake_turbulence_category", "operator": "minimum", "value": "heavy"},
         {"type": "matched_rules", "operator": "equals", "value": ["r1"]},
+        {"type": "aircraft_registration_country", "operator": "equals", "value": ["US"]},
+        {"type": "aircraft_registration_country", "operator": "in_list", "value": []},
+        {"type": "aircraft_registration_country", "operator": "in_list", "value": "US"},
+        {"type": "aircraft_registration_country", "operator": "in_list", "value": ["USA"]},
+        {"type": "aircraft_registration_country", "operator": "in_list", "value": ["US", "us"]},
         {"type": "area", "operator": "minimum", "value": "LI"},
     ]
 
@@ -790,6 +795,7 @@ class TestConditionOperatorEnforcement:
         {"type": "aircraft_powerplant_count", "operator": "equals", "value": "2"},
         {"type": "wake_turbulence_category", "operator": "equals", "value": "heavy"},
         {"type": "matched_rules", "operator": "in_list", "value": ["other-rule"]},
+        {"type": "aircraft_registration_country", "operator": "not_in_list", "value": ["us", "GB"]},
         {"type": "area", "operator": "equals", "value": "LI"},
     ]
 

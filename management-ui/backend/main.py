@@ -180,6 +180,17 @@ _RULE_EXAMPLES: dict[str, dict] = {
             {"type": "date", "operator": "maximum", "value": "2027-06-27T18:50Z"},
         ],
     },
+    "Foreign military aircraft": {
+        "name": "Foreign military aircraft",
+        "description": "Military aircraft not registered in the US; also fires when the "
+        "country cannot be resolved",
+        "identifier": "foreign_military",
+        "enabled": True,
+        "conditions": [
+            {"type": "military", "operator": "equals", "value": "true"},
+            {"type": "aircraft_registration_country", "operator": "not_in_list", "value": ["US"]},
+        ],
+    },
     "Air Force One overhead, verified via 1090": {
         "name": "Air Force One overhead, verified via 1090",
         "description": "ADFDF8 (Air Force One) force-archived only when actually received "
@@ -381,6 +392,29 @@ class AircraftTypeDesignatorCondition(_ConditionBase):
     value: str
 
 
+class AircraftRegistrationCountryCondition(_ConditionBase):
+    type: Literal["aircraft_registration_country"]
+    operator: Literal["in_list", "not_in_list"]
+    value: list[Annotated[str, Field(pattern=r"^[A-Za-z]{2}$")]] = Field(
+        min_length=1,
+        description=(
+            "ISO 3166-1 alpha-2 country codes (case-insensitive, stored upper-case, no duplicates). "
+            "Matches the aircraft's country of registration, not the operator's country: the "
+            "registry runner's country_code when one supplies it, otherwise the country the "
+            "aircraft's ICAO hex is allocated to. When no country resolves (hex in an "
+            "unallocated or reserved range), in_list never matches and not_in_list always matches."
+        ),
+    )
+
+    @field_validator("value")
+    @classmethod
+    def _check_unique(cls, v: list[str]) -> list[str]:
+        codes = [c.upper() for c in v]
+        if len(set(codes)) != len(codes):
+            raise ValueError("duplicate country code")
+        return codes
+
+
 class AircraftRegistrationCondition(_ConditionBase):
     type: Literal["aircraft_registration"]
     operator: Literal["equals"]
@@ -440,7 +474,8 @@ Condition = Annotated[
         DateCondition, IdentCondition, SquawkCondition, MilitaryCondition,
         ReceiverSourceCondition,
         OperatorAirlineDesignatorCondition, AircraftTypeDesignatorCondition,
-        AircraftRegistrationCondition, AircraftIcaoHexCondition,
+        AircraftRegistrationCondition, AircraftRegistrationCountryCondition,
+        AircraftIcaoHexCondition,
         AircraftPowerplantCountCondition, WakeTurbulenceCategoryCondition,
         MatchedRulesCondition, AreaCondition,
     ],
