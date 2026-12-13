@@ -56,7 +56,7 @@ def test_proxy_success_calls_management_ui_with_center_and_radius():
         return [_entry()]
 
     result = _proxy(fetch).get()
-    assert urls == ["https://mui:18443/api/metar?lat=33.9&lon=-84.5&radius_nm=250"]
+    assert urls == ["https://mui:18443/api/metar?lat=33.9&lon=-84.5&radius_nm=200"]
     assert result["max_age_seconds"] > 0
     assert [s["station_id"] for s in result["stations"]] == ["KATL"]
 

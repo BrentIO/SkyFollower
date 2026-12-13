@@ -536,7 +536,7 @@ def reset_range_outline() -> None:
 
 @app.get("/api/metar", tags=["weather"])
 def get_metar() -> dict:
-    """Current METAR reports for stations within 250 nm of the configured
+    """Current METAR reports for stations within 200 nm of the configured
     "center" reference point, from the management UI. `stations` is empty
     when no center or management UI is configured, or it is unreachable."""
     return _metar.get()

@@ -1312,6 +1312,14 @@ class TestMetar:
         assert [s["icao_code"] for s in resp.json()] == ["KJFK", "KEWR"]
         assert resp.json()[0]["distance_nm"] < resp.json()[1]["distance_nm"]
 
+    def test_default_radius_is_200_nm(self, client, fake_redis):
+        _seed_metar(fake_redis, "KNEAR", 3.0, 0.0)
+        _seed_metar(fake_redis, "KFAR", 3.7, 0.0)
+        default = client.get("/api/metar", params={"lat": 0, "lon": 0}).json()
+        assert [s["icao_code"] for s in default] == ["KNEAR"]
+        wide = client.get("/api/metar", params={"lat": 0, "lon": 0, "radius_nm": 250}).json()
+        assert [s["icao_code"] for s in wide] == ["KNEAR", "KFAR"]
+
     def test_merge_matches_airport_endpoint(self, client, fake_redis):
         _seed_metar(fake_redis, "KJFK", -73.78, 40.64)
         station = client.get("/api/metar", params={"lat": 40.64, "lon": -73.78}).json()[0]
