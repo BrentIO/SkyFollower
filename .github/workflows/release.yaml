@@ -58,13 +58,13 @@ jobs:
           generate_release_notes: true
           files: dist/specs/*
 
-      - name: Build and publish images
-        run: gh workflow run build-container-images.yaml --ref ${{ inputs.version }}
+      - name: Deploy docs
+        if: github.ref == 'refs/heads/main'
+        run: gh workflow run deploy-docs.yaml --ref main -f version=${{ inputs.version }}
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Deploy docs
-        if: github.ref == 'refs/heads/main'
-        run: gh workflow run deploy-docs.yaml --ref main
+      - name: Build and publish images
+        run: gh workflow run build-container-images.yaml --ref ${{ inputs.version }}
         env:
           GH_TOKEN: ${{ github.token }}
