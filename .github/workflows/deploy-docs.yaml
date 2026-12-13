@@ -2,16 +2,6 @@ name: 📚 Deploy Docs
 run-name: "Deploy Docs ${{ github.ref_name }}"
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/**'
-      - 'specs/**'
-      - 'README.md'
-      - '*/README.md'
-      - 'runners/*/README.md'
-      - 'tools/*/README.md'
-      - '.github/workflows/deploy-docs.yaml'
   workflow_dispatch: {}
 
 permissions:
@@ -27,6 +17,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
