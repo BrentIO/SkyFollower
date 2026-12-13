@@ -1,15 +1,13 @@
 name: 📚 Deploy Docs
-run-name: "Deploy Docs ${{ github.ref_name }}"
+run-name: "Deploy Docs ${{ inputs.version || github.ref_name }}"
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/**'
-      - 'specs/**'
-      - 'README.md'
-      - '.github/workflows/deploy-docs.yaml'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag to build the docs from (blank = main)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -24,9 +22,12 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.version || github.ref }}
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
