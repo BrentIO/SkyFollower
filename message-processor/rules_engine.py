@@ -24,27 +24,28 @@ from shared.config import RECEIVER_SOURCE_TAGS
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# Condition priorities — lower number evaluated first (cheap before expensive)
+# Condition priorities — lower runs first; unique, ordered by measured cost
+# with selectivity as a tiebreak (see tools/benchmark_conditions.py)
 # ---------------------------------------------------------------------------
 _PRIORITY = {
-    "military": 50,
-    "receiver_source": 50,
-    "aircraft_powerplant_count": 50,
-    "altitude": 100,
-    "velocity": 110,
-    "heading": 150,
-    "vertical_speed": 155,
-    "date": 200,
+    "military": 100,
+    "receiver_source": 200,
     "aircraft_icao_hex": 300,
-    "ident": 305,
-    "aircraft_registration": 310,
-    "squawk": 310,
-    "operator_airline_designator": 360,
-    "aircraft_type_designator": 355,
-    "wake_turbulence_category": 400,
-    "aircraft_registration_country": 405,  # list membership, a little heavier than a plain comparison
-    "matched_rules": 360,
-    "area": 1000,  # shapely geometry — most expensive
+    "squawk": 400,
+    "ident": 500,
+    "aircraft_registration": 600,
+    "aircraft_type_designator": 700,
+    "operator_airline_designator": 800,
+    "wake_turbulence_category": 900,
+    "heading": 1000,
+    "vertical_speed": 1100,
+    "aircraft_registration_country": 1200,
+    "aircraft_powerplant_count": 1300,
+    "altitude": 1400,
+    "velocity": 1500,
+    "matched_rules": 1600,
+    "date": 1700,
+    "area": 10000,  # shapely geometry, ~10x anything else
 }
 
 _VALID_CONDITION_TYPES = frozenset(_PRIORITY.keys())
@@ -580,6 +581,7 @@ class RulesEngine:
                     f"unknown receiver_source '{v}'; valid values: {sorted(_RECEIVER_SOURCES)}"
                 )
         c["value"] = values
+        c["_sources"] = frozenset(values)
         return c
 
     def _validate_matched_rules(self, c: dict) -> dict:
@@ -722,7 +724,7 @@ class RulesEngine:
         return flight.aircraft.get("military") == c["value"]
 
     def _eval_receiver_source(self, c: dict, flight) -> bool:
-        return bool(set(c["value"]) & set(flight.receiver_sources))
+        return not c["_sources"].isdisjoint(flight.receiver_sources)
 
     def _eval_operator_airline_designator(self, c: dict, flight) -> bool:
         return flight.operator.get("airline_designator", "").upper() == c["value"]

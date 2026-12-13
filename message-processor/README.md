@@ -809,10 +809,43 @@ non-empty `conditions` array. All conditions within a rule are ANDed together.
 A rule fires at most once per flight per identifier (the identifier is added to
 `flight.matched_rules` on first match, and subsequent evaluations skip it).
 
-Conditions are sorted by evaluation cost before each evaluation pass — cheap
-field comparisons run before expensive geographic checks. See
+Conditions are sorted by evaluation priority when a rule loads. Every
+condition type has its own unique priority (`_PRIORITY` in `rules_engine.py`),
+ordered by measured evaluation cost with selectivity as a tiebreak, in steps
+of 100 so a new type can slot in without renumbering. Ordering only affects
+how soon a rule short-circuits, never its result. See
 [Rules & Areas](https://brentio.github.io/SkyFollower/rules-and-areas/) for
 the full condition type reference.
+
+| Priority | Condition |
+|---|---|
+| 100 | `military` |
+| 200 | `receiver_source` |
+| 300 | `aircraft_icao_hex` |
+| 400 | `squawk` |
+| 500 | `ident` |
+| 600 | `aircraft_registration` |
+| 700 | `aircraft_type_designator` |
+| 800 | `operator_airline_designator` |
+| 900 | `wake_turbulence_category` |
+| 1000 | `heading` |
+| 1100 | `vertical_speed` |
+| 1200 | `aircraft_registration_country` |
+| 1300 | `aircraft_powerplant_count` |
+| 1400 | `altitude` |
+| 1500 | `velocity` |
+| 1600 | `matched_rules` |
+| 1700 | `date` |
+| 10000 | `area` |
+
+Plain field comparisons run first, then list and numeric checks, then the
+checks that read the clock or scan a list of rule identifiers. `area` is
+roughly ten times costlier than anything else (bounding box plus a shapely
+`within`), so it always runs last. `military` and `receiver_source` run
+first because they are both cheap and reject many flights outright. For
+current per-condition costs, run
+`python message-processor/tools/benchmark_conditions.py` from the repo root;
+re-run it when adding a condition type to choose its priority.
 
 `aircraft_registration_country` takes `in_list` or `not_in_list` over a
 non-empty list of ISO 3166-1 alpha-2 codes (validated as two letters each,
@@ -826,8 +859,7 @@ imported by the `vrs-standing-data` runner into `lookup:icao-code-blocks` and
 current as that VRS-maintained copy). It is country of registration, not
 operator country. When no country resolves (hex in an unallocated or
 reserved range), `in_list` never matches and `not_in_list` always matches,
-so "military and `not_in_list` `["US"]`" fires for such aircraft. It sorts
-alongside `aircraft_type_designator` in the cheap-field tier.
+so "military and `not_in_list` `["US"]`" fires for such aircraft.
 
 A rule may also carry an optional `force_archive` boolean (default `false`).
 It isn't a condition — it's an ordinary property alongside `identifier`,

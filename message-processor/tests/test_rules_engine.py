@@ -39,7 +39,11 @@ if "message_processor" not in sys.modules:
     sys.modules["message_processor"] = _pkg
     _spec.loader.exec_module(_pkg)
 
-from message_processor.rules_engine import RulesEngine  # noqa: E402
+from message_processor.rules_engine import (  # noqa: E402
+    RulesEngine,
+    _PRIORITY,
+    _VALID_CONDITION_TYPES,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -158,17 +162,17 @@ class TestLoadRules:
 
     def test_conditions_sorted_by_priority(self):
         rules = [_rule("r1", [
-            _cond("area", "equals", "NOWHERE"),  # priority 1000 — but area won't exist
-            _cond("altitude", "maximum", "5000"),  # priority 100
+            _cond("area", "equals", "NOWHERE"),
+            _cond("altitude", "maximum", "5000"),
         ])]
         # area validation will fail if areas not loaded; test sorting with two cheap conditions
         rules2 = [_rule("r1", [
-            _cond("ident", "equals", "DAL1"),     # priority 305
-            _cond("altitude", "maximum", "5000"),  # priority 100
+            _cond("altitude", "maximum", "5000"),
+            _cond("ident", "equals", "DAL1"),
         ])]
         engine = _engine_with_rules(rules2)
-        assert engine._rules[0]["conditions"][0]["type"] == "altitude"
-        assert engine._rules[0]["conditions"][1]["type"] == "ident"
+        assert engine._rules[0]["conditions"][0]["type"] == "ident"
+        assert engine._rules[0]["conditions"][1]["type"] == "altitude"
 
     def test_identifier_with_space_rejected(self):
         rules = [_rule("my rule", [_cond("altitude", "maximum", "5000")])]
@@ -744,6 +748,14 @@ class TestMilitaryEval:
 
 
 class TestReceiverSourceEval:
+    def test_value_round_trips_as_original_list(self):
+        e = _engine_with_rules([_rule("r", [_cond("receiver_source", "equals", ["1090", "978"])])])
+        assert e._rules[0]["conditions"][0]["value"] == ["1090", "978"]
+
+    def test_duplicate_flight_sources_match(self):
+        e = _engine_with_rules([_rule("r", [_cond("receiver_source", "equals", ["1090"])])])
+        assert e.evaluate(FlightStub(receiver_sources=["1090", "1090"])) != []
+
     def test_single_value_match(self):
         e = _engine_with_rules([_rule("r", [_cond("receiver_source", "equals", ["EXTERNAL"])])])
         f = FlightStub(receiver_sources=["EXTERNAL"])
@@ -768,8 +780,7 @@ class TestReceiverSourceEval:
         assert e.evaluate(FlightStub(receiver_sources=[])) == []
 
     def test_evaluated_before_a_later_expensive_condition(self):
-        # receiver_source (priority 50) must run before area (priority
-        # 1000) so a non-matching receiver_source short-circuits the rule
+        # receiver_source must run before area so a non-matching receiver_source short-circuits the rule
         # without ever touching the areas' shapely geometry.
         e = _engine_with_rules(
             [_rule("r", [
@@ -870,14 +881,14 @@ class TestAircraftRegistrationCountry:
             _rule("r", [_cond("aircraft_registration_country", "equals", ["US"])])
         ])) is False
 
-    def test_priority_after_wake_turbulence_category(self):
+    def test_priority_after_wake_turbulence_category_before_altitude(self):
         e = _engine_with_rules([_rule("r", [
             _cond("wake_turbulence_category", "equals", "heavy"),
             _cond("aircraft_registration_country", "in_list", ["US"]),
             _cond("altitude", "maximum", "5000"),
         ])])
         assert [c["type"] for c in e._rules[0]["conditions"]] == [
-            "altitude", "wake_turbulence_category", "aircraft_registration_country",
+            "wake_turbulence_category", "aircraft_registration_country", "altitude",
         ]
 
     def test_military_and_not_us(self):
@@ -1444,3 +1455,16 @@ class TestLastErrorNotClobberedAcrossSubsystems:
 
         assert ok is True
         assert engine.last_error is None
+
+
+class TestPriorityTable:
+    def test_priorities_are_unique(self):
+        assert len(set(_PRIORITY.values())) == len(_PRIORITY)
+
+    def test_covers_exactly_the_valid_condition_types(self):
+        assert set(_PRIORITY) == set(_VALID_CONDITION_TYPES)
+        for ctype in _PRIORITY:
+            assert hasattr(RulesEngine, f"_eval_{ctype}"), ctype
+
+    def test_area_is_last(self):
+        assert max(_PRIORITY, key=_PRIORITY.get) == "area"
