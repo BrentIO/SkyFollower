@@ -274,7 +274,7 @@ function AircraftResultView({ data }: { data: AircraftRecord }) {
 // ---------------------------------------------------------------------------
 
 // Mirrors AirportResultView's shape: designator leads in large text, self-evident fields (name, callsign, country) drop their labels.
-function OperatorResultView({ data }: { data: OperatorRecord }) {
+export function OperatorResultView({ data }: { data: OperatorRecord }) {
   const name = displayStr(data.name);
   const designator = displayStr(data.airline_designator) ?? "";
   const callsign = displayStr(data.callsign);
@@ -283,12 +283,8 @@ function OperatorResultView({ data }: { data: OperatorRecord }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{designator}</span>
-      {(name || callsign) && (
-        <div className="flex flex-wrap items-baseline gap-2 text-sm text-slate-900 dark:text-slate-100">
-          {name && <span>{name}</span>}
-          {callsign && <span className="italic">"{callsign}"</span>}
-        </div>
-      )}
+      {name && <div className="text-sm text-slate-900 dark:text-slate-100">{name}</div>}
+      {callsign && <div className="text-sm italic text-slate-900 dark:text-slate-100">"{callsign}"</div>}
       {country && <div className="text-sm text-slate-500 dark:text-slate-400">{country}</div>}
     </div>
   );
@@ -575,7 +571,7 @@ function RouteMap({ stops }: { stops: AirportRecord[] }) {
   );
 }
 
-function RouteResultView({ data }: { data: RouteLookup }) {
+export function RouteResultView({ data }: { data: RouteLookup }) {
   const operatorName = displayStr(data.operator?.name);
   const operatorCallsign = displayStr(data.operator?.callsign);
   const operatorCountry = displayStr(data.operator?.country);
@@ -586,12 +582,10 @@ function RouteResultView({ data }: { data: RouteLookup }) {
       <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{data.ident}</span>
       {operatorName && (
         <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-slate-900 dark:text-slate-100">{operatorName}</span>
-            {operatorCallsign && (
-              <span className="text-sm italic text-slate-900 dark:text-slate-100">"{operatorCallsign}"</span>
-            )}
-          </div>
+          <div className="text-slate-900 dark:text-slate-100">{operatorName}</div>
+          {operatorCallsign && (
+            <div className="text-sm italic text-slate-900 dark:text-slate-100">"{operatorCallsign}"</div>
+          )}
           {operatorCountry && (
             <div className="text-sm text-slate-500 dark:text-slate-400">{operatorCountry}</div>
           )}
