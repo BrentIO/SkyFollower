@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BADGE_BASE, BADGE_CLASSES, LOOKUP_BUTTON, PILL, PILL_GREEN, PILL_RED, SQUAWK_EMERGENCY_TEXT, TAG_PILL } from "./AircraftDetailPanel";
 // Vite's `?raw` suffix -- the action row is built from four adjacent
-import { managementUiLookupUrl } from "../lib/managementUiLink";
 // <ActionButton> JSX call sites, easiest to check for order/props by
 // reading the source text rather than rendering (no jsdom in this project).
+import { managementUiLookupUrl } from "../lib/managementUiLink";
 import panelSource from "./AircraftDetailPanel.tsx?raw";
 
 // Rather than render the panel, these assert the exact Tailwind class
@@ -186,6 +186,23 @@ describe("ident lookup button", () => {
     expect(LOOKUP_BUTTON).toContain("cursor-pointer");
     expect(LOOKUP_BUTTON).toContain("text-inherit");
     expect(LOOKUP_BUTTON).not.toMatch(/underline|hover:|text-(blue|sky|indigo)/);
+  });
+});
+
+describe("registration lookup button", () => {
+  it("renders the registration as a plain button only when a lookup URL exists", () => {
+    expect(panelSource).toContain("managementUiLookupUrl(managementUiUrl, data.registration)");
+    expect(panelSource).toContain("registrationUrl != null ? (");
+    expect(panelSource).toContain('window.open(registrationUrl, "_blank", "noopener,noreferrer")');
+  });
+
+  it("keeps a hyphenated registration intact in the opened URL", () => {
+    expect(managementUiLookupUrl("https://10.0.0.5:18443", "VQ-BLW")).toBe("https://10.0.0.5:18443/lookup?search=VQ-BLW");
+  });
+
+  it("yields no URL when unconfigured", () => {
+    expect(managementUiLookupUrl(null, "VQ-BLW")).toBeNull();
+    expect(managementUiLookupUrl("", "VQ-BLW")).toBeNull();
   });
 });
 
