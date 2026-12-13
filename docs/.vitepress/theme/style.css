@@ -14,3 +14,15 @@
 .VPDoc .content-container {
   max-width: 100% !important;
 }
+
+.VPNavBarTitle .title > span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.VPNavBarTitle .site-version {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--vp-c-text-2);
+}

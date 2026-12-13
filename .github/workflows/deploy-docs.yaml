@@ -1,11 +1,11 @@
 name: 📚 Deploy Docs
-run-name: "Deploy Docs ${{ inputs.version || github.ref_name }}"
+run-name: "Deploy Docs ${{ inputs.version || 'latest release' }}"
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release tag to build the docs from (blank = main)'
+        description: 'Release tag to publish the docs for (blank = the latest release)'
         required: false
         default: ''
 
@@ -25,9 +25,22 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve release version
+        id: version
+        run: |
+          version="$VERSION_INPUT"
+          if [ -z "$version" ]; then
+            version="$(gh release view --repo ${{ github.repository }} --json tagName --jq .tagName)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Publishing docs for $version"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_INPUT: ${{ inputs.version }}
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.version || github.ref }}
+          ref: ${{ steps.version.outputs.version }}
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -55,6 +68,23 @@ jobs:
       - name: Build docs
         working-directory: docs
         run: npm run docs:build
+
+      # The viewers publish the release's own stamped specs (the assets
+      # release.yaml attached), not a second stamped copy. The site title
+      # carries the same 9999.99.99 placeholder as the specs on main and is
+      # the only thing stamped here.
+      - name: Publish release specs and stamp the title
+        working-directory: docs/.vitepress/dist
+        run: |
+          set -euo pipefail
+          gh release download "$version" --repo "$GITHUB_REPOSITORY" --pattern asyncapi.yaml --pattern openapi.yaml --dir . --clobber
+          mv asyncapi.yaml asyncapi/asyncapi.yaml
+          mv openapi.yaml openapi/openapi.yaml
+          grep -rl --null 'site-version>9999\.99\.99<' . | xargs -0 sed -i "s/site-version>9999\.99\.99</site-version>$version</g"
+          if grep -q '9999\.99\.99' asyncapi/asyncapi.yaml openapi/openapi.yaml; then exit 1; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          version: ${{ steps.version.outputs.version }}
 
       - name: Set up Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
