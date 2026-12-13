@@ -748,6 +748,14 @@ class TestMilitaryEval:
 
 
 class TestReceiverSourceEval:
+    def test_value_round_trips_as_original_list(self):
+        e = _engine_with_rules([_rule("r", [_cond("receiver_source", "equals", ["1090", "978"])])])
+        assert e._rules[0]["conditions"][0]["value"] == ["1090", "978"]
+
+    def test_duplicate_flight_sources_match(self):
+        e = _engine_with_rules([_rule("r", [_cond("receiver_source", "equals", ["1090"])])])
+        assert e.evaluate(FlightStub(receiver_sources=["1090", "1090"])) != []
+
     def test_single_value_match(self):
         e = _engine_with_rules([_rule("r", [_cond("receiver_source", "equals", ["EXTERNAL"])])])
         f = FlightStub(receiver_sources=["EXTERNAL"])

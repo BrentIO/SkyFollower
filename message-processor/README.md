@@ -811,37 +811,41 @@ A rule fires at most once per flight per identifier (the identifier is added to
 
 Conditions are sorted by evaluation priority when a rule loads. Every
 condition type has its own unique priority (`_PRIORITY` in `rules_engine.py`),
-ordered by measured evaluation cost with selectivity as a tiebreak, with gaps
-left for new types. Ordering only affects how soon a rule short-circuits, never
-its result. See [Rules & Areas](https://brentio.github.io/SkyFollower/rules-and-areas/)
-for the full condition type reference.
+ordered by measured evaluation cost with selectivity as a tiebreak, in steps
+of 100 so a new type can slot in without renumbering. Ordering only affects
+how soon a rule short-circuits, never its result. See
+[Rules & Areas](https://brentio.github.io/SkyFollower/rules-and-areas/) for
+the full condition type reference.
 
-| Priority | Condition | Measured cost (ns) |
-|---|---|---|
-| 10 | `military` | 180 |
-| 20 | `receiver_source` | 283 |
-| 30 | `aircraft_icao_hex` | 187 |
-| 40 | `squawk` | 182 |
-| 50 | `ident` | 197 |
-| 60 | `aircraft_registration` | 198 |
-| 70 | `aircraft_type_designator` | 196 |
-| 80 | `operator_airline_designator` | 203 |
-| 90 | `wake_turbulence_category` | 220 |
-| 100 | `heading` | 235 |
-| 110 | `vertical_speed` | 245 |
-| 120 | `aircraft_registration_country` | 256 |
-| 130 | `aircraft_powerplant_count` | 257 |
-| 140 | `altitude` | 261 |
-| 150 | `velocity` | 272 |
-| 160 | `matched_rules` | 377 |
-| 170 | `date` | 379 |
-| 1000 | `area` | 2,407 |
+| Priority | Condition |
+|---|---|
+| 100 | `military` |
+| 200 | `receiver_source` |
+| 300 | `aircraft_icao_hex` |
+| 400 | `squawk` |
+| 500 | `ident` |
+| 600 | `aircraft_registration` |
+| 700 | `aircraft_type_designator` |
+| 800 | `operator_airline_designator` |
+| 900 | `wake_turbulence_category` |
+| 1000 | `heading` |
+| 1100 | `vertical_speed` |
+| 1200 | `aircraft_registration_country` |
+| 1300 | `aircraft_powerplant_count` |
+| 1400 | `altitude` |
+| 1500 | `velocity` |
+| 1600 | `matched_rules` |
+| 1700 | `date` |
+| 10000 | `area` |
 
-`receiver_source` runs early despite its cost because it rejects most
-non-matching flights outright. Costs include about 150 ns of shared dispatch
-overhead and come from `message-processor/tools/benchmark_conditions.py`
-(`python message-processor/tools/benchmark_conditions.py`, run from the repo
-root); re-run it when adding a condition type to choose its priority.
+Plain field comparisons run first, then list and numeric checks, then the
+checks that read the clock or scan a list of rule identifiers. `area` is
+roughly ten times costlier than anything else (bounding box plus a shapely
+`within`), so it always runs last. `military` and `receiver_source` run
+first because they are both cheap and reject many flights outright. For
+current per-condition costs, run
+`python message-processor/tools/benchmark_conditions.py` from the repo root;
+re-run it when adding a condition type to choose its priority.
 
 `aircraft_registration_country` takes `in_list` or `not_in_list` over a
 non-empty list of ISO 3166-1 alpha-2 codes (validated as two letters each,
