@@ -142,12 +142,24 @@ describe("buildAircraftDetail -- operator (whole-section omit)", () => {
       baseFlight({ operator: { name: "Jet Force Charters", callsign: "JET FORCE", country: "United States" } }),
       null,
     );
-    expect(data.operator).toEqual({ name: "Jet Force Charters", callsign: "JET FORCE", country: "United States" });
+    expect(data.operator).toEqual({ airlineDesignator: null, name: "Jet Force Charters", callsign: "JET FORCE", country: "United States" });
   });
 
   it("omits callsign independently when only name/country are known", () => {
     const data = buildAircraftDetail(baseFlight({ operator: { name: "Southwest Airlines" } }), null);
-    expect(data.operator).toEqual({ name: "Southwest Airlines", callsign: null, country: null });
+    expect(data.operator).toEqual({ airlineDesignator: null, name: "Southwest Airlines", callsign: null, country: null });
+  });
+});
+
+describe("buildAircraftDetail -- operator airline designator", () => {
+  it("carries airline_designator through to OperatorData", () => {
+    const data = buildAircraftDetail(baseFlight({ operator: { airline_designator: "FDY", name: "Jet Force Charters" } }), null);
+    expect(data.operator?.airlineDesignator).toBe("FDY");
+  });
+
+  it("is null when the record has no designator", () => {
+    const data = buildAircraftDetail(baseFlight({ operator: { name: "Jet Force Charters" } }), null);
+    expect(data.operator?.airlineDesignator).toBeNull();
   });
 });
 
@@ -348,7 +360,7 @@ describe("buildAircraftDetail -- representative full-data case", () => {
     expect(data.military).toBe(false);
     expect(data.specialLivery).toBe("Golden Era Retro");
     expect(data.route).not.toBeNull();
-    expect(data.operator).toEqual({ name: "Jet Force Charters", callsign: "JET FORCE", country: "United States" });
+    expect(data.operator).toEqual({ airlineDesignator: null, name: "Jet Force Charters", callsign: "JET FORCE", country: "United States" });
     expect(data.manufacturerModel).toEqual({ label: "Manufacturer/Model", value: "Boeing 727-200 (B722)" });
     expect(data.registrant).toBe("Pacific Aviation Holdings LLC");
     expect(data.squawk).toEqual({ value: "4521", emergency: false });
