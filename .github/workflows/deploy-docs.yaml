@@ -1,11 +1,11 @@
 name: 📚 Deploy Docs
-run-name: "Deploy Docs ${{ inputs.version || github.ref_name }}"
+run-name: "Deploy Docs ${{ inputs.version || 'latest release' }}"
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release tag to build the docs from (blank = main)'
+        description: 'Release tag to publish the docs for (blank = the latest release)'
         required: false
         default: ''
 
@@ -25,9 +25,22 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve release version
+        id: version
+        run: |
+          version="$VERSION_INPUT"
+          if [ -z "$version" ]; then
+            version="$(gh release view --repo ${{ github.repository }} --json tagName --jq .tagName)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Publishing docs for $version"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_INPUT: ${{ inputs.version }}
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.version || github.ref }}
+          ref: ${{ steps.version.outputs.version }}
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -55,6 +68,19 @@ jobs:
       - name: Build docs
         working-directory: docs
         run: npm run docs:build
+
+      # The checked-in specs and the site title carry the 9999.99.99
+      # placeholder (as on main); like release.yaml's stamped spec copies,
+      # the published site carries the real release version instead.
+      - name: Stamp release version
+        working-directory: docs/.vitepress/dist
+        run: |
+          set -euo pipefail
+          sed -i "s/9999\.99\.99/$version/g" asyncapi/asyncapi.yaml openapi/openapi.yaml
+          grep -rl --null 'site-version>9999\.99\.99<' . | xargs -0 sed -i "s/site-version>9999\.99\.99</site-version>$version</g"
+          if grep -q '9999\.99\.99' asyncapi/asyncapi.yaml openapi/openapi.yaml; then exit 1; fi
+        env:
+          version: ${{ steps.version.outputs.version }}
 
       - name: Set up Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6

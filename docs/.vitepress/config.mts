@@ -27,6 +27,9 @@ export default defineConfig({
   },
 
   themeConfig: {
+    // Stamped with the release version by deploy-docs.yaml, like specs/*.yaml.
+    siteTitle: 'SkyFollower<small class=site-version>9999.99.99</small>',
+
     search: {
       provider: "local",
     },
