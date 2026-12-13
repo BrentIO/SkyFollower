@@ -7,7 +7,7 @@ import { countryFlag } from "../lib/countryFlag";
 import { MAX_LABEL_Z_INDEX } from "../lib/labelStackOrder";
 import { managementUiLookupUrl } from "../lib/managementUiLink";
 import { formatRelativeTime, relativeTimeTickIntervalMs } from "../lib/relativeTime";
-import { AirportBlock, PILL } from "./AirportBlock";
+import { AirportBlock, LOOKUP_BUTTON, PILL } from "./AirportBlock";
 import { IconButton } from "./IconButton";
 
 // Copied verbatim (Tailwind class strings) from
@@ -36,7 +36,7 @@ export const TAG_PILL =
   "rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-300";
 
 // Inherits all text styling so the ident never reads as a hyperlink.
-export const LOOKUP_BUTTON = "m-0 cursor-pointer border-0 bg-transparent p-0 text-left font-[inherit] text-[length:inherit] leading-[inherit] text-inherit";
+export { LOOKUP_BUTTON };
 
 // Exported so components/SettingsPanel.tsx can reuse the exact same
 // headed-section/divider look rather than a second, driftable copy.
@@ -218,8 +218,8 @@ export function AircraftDetailPanel({
         <div className={DIVIDER}>
           <div className={SECTION_BAR}>Route</div>
           <div className="flex flex-col gap-3.5 px-4 py-3">
-            <AirportBlock airport={data.route.origin} pillClass={PILL_GREEN} />
-            <AirportBlock airport={data.route.destination} pillClass={PILL_RED} />
+            <AirportBlock airport={data.route.origin} pillClass={PILL_GREEN} lookupManagementUiUrl={managementUiUrl} />
+            <AirportBlock airport={data.route.destination} pillClass={PILL_RED} lookupManagementUiUrl={managementUiUrl} />
           </div>
         </div>
       )}

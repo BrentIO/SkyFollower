@@ -5,6 +5,8 @@ import { BADGE_BASE, BADGE_CLASSES, LOOKUP_BUTTON, PILL, PILL_GREEN, PILL_RED, S
 // reading the source text rather than rendering (no jsdom in this project).
 import { managementUiLookupUrl } from "../lib/managementUiLink";
 import panelSource from "./AircraftDetailPanel.tsx?raw";
+import airportBlockSource from "./AirportBlock.tsx?raw";
+import metarSource from "./MetarDetailPanel.tsx?raw";
 
 // Rather than render the panel, these assert the exact Tailwind class
 // strings this component exports are byte-for-byte identical to the
@@ -219,5 +221,22 @@ describe("icao hex lookup button", () => {
   it("builds /lookup?search=<hex> and is null when unconfigured", () => {
     expect(managementUiLookupUrl("https://ui.example", "A8AE7F")).toBe("https://ui.example/lookup?search=A8AE7F");
     expect(managementUiLookupUrl(null, "A8AE7F")).toBeNull();
+  });
+});
+
+describe("route airport lookup button", () => {
+  it("passes the management UI URL to both origin and destination", () => {
+    expect(panelSource).toContain("pillClass={PILL_GREEN} lookupManagementUiUrl={managementUiUrl}");
+    expect(panelSource).toContain("pillClass={PILL_RED} lookupManagementUiUrl={managementUiUrl}");
+  });
+
+  it("renders the ICAO pill as a button only when a lookup URL exists", () => {
+    expect(airportBlockSource).toContain("managementUiLookupUrl(lookupManagementUiUrl, airport.icaoCode)");
+    expect(airportBlockSource).toContain("lookupUrl != null ? (");
+    expect(airportBlockSource).toContain('window.open(lookupUrl, "_blank", "noopener,noreferrer")');
+  });
+
+  it("leaves the METAR panel unlinked", () => {
+    expect(metarSource).not.toContain("lookupManagementUiUrl");
   });
 });
