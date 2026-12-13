@@ -69,17 +69,21 @@ jobs:
         working-directory: docs
         run: npm run docs:build
 
-      # The checked-in specs and the site title carry the 9999.99.99
-      # placeholder (as on main); like release.yaml's stamped spec copies,
-      # the published site carries the real release version instead.
-      - name: Stamp release version
+      # The viewers publish the release's own stamped specs (the assets
+      # release.yaml attached), not a second stamped copy. The site title
+      # carries the same 9999.99.99 placeholder as the specs on main and is
+      # the only thing stamped here.
+      - name: Publish release specs and stamp the title
         working-directory: docs/.vitepress/dist
         run: |
           set -euo pipefail
-          sed -i "s/9999\.99\.99/$version/g" asyncapi/asyncapi.yaml openapi/openapi.yaml
+          gh release download "$version" --repo "$GITHUB_REPOSITORY" --pattern asyncapi.yaml --pattern openapi.yaml --dir . --clobber
+          mv asyncapi.yaml asyncapi/asyncapi.yaml
+          mv openapi.yaml openapi/openapi.yaml
           grep -rl --null 'site-version>9999\.99\.99<' . | xargs -0 sed -i "s/site-version>9999\.99\.99</site-version>$version</g"
           if grep -q '9999\.99\.99' asyncapi/asyncapi.yaml openapi/openapi.yaml; then exit 1; fi
         env:
+          GH_TOKEN: ${{ github.token }}
           version: ${{ steps.version.outputs.version }}
 
       - name: Set up Pages
