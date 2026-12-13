@@ -4,6 +4,7 @@ import aircraftSource from "./AircraftDetailPanel.tsx?raw";
 import blockSource from "./AirportBlock.tsx?raw";
 import panelSource from "./MetarDetailPanel.tsx?raw";
 import { buildAirportBlock } from "../lib/aircraftDetail";
+import { managementUiLookupUrl } from "../lib/managementUiLink";
 
 describe("MetarDetailPanel", () => {
   it("sits exactly where the aircraft card does", () => {
@@ -40,5 +41,19 @@ describe("MetarDetailPanel", () => {
   it("omits the spoken name when absent and falls back to the bare station id", () => {
     const block = buildAirportBlock({ icao_code: "KXYZ" });
     expect(block).toMatchObject({ icaoCode: "KXYZ", iataCode: null, name: null, phonic: null, location: null });
+  });
+
+  it("makes the station code a lookup button only when a management UI URL is configured", () => {
+    expect(panelSource).toContain("managementUiUrl: string | null");
+    expect(panelSource).toContain("lookupManagementUiUrl={managementUiUrl}");
+    expect(blockSource).toContain("lookupUrl != null ? (");
+    expect(blockSource).toContain('window.open(lookupUrl, "_blank", "noopener,noreferrer")');
+    expect(managementUiLookupUrl(null, "KFDY")).toBeNull();
+  });
+
+  it("opens the encoded lookup URL for the station id, including the bare-id fallback", () => {
+    const block = buildAirportBlock({ icao_code: "KFDY" })!;
+    expect(managementUiLookupUrl("https://mgmt.example:18443/", block.icaoCode)).toBe("https://mgmt.example:18443/lookup?search=KFDY");
+    expect(managementUiLookupUrl("https://mgmt.example", "K/D Y")).toBe("https://mgmt.example/lookup?search=K%2FD%20Y");
   });
 });

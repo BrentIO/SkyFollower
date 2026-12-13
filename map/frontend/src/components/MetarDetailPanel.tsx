@@ -8,12 +8,13 @@ export interface MetarDetailPanelProps {
   station: MetarStation;
   /** Epoch ms, for the report's age. */
   now: number;
+  managementUiUrl: string | null;
   onClose: () => void;
 }
 
 // The selected weather station's card. Same position and look as
 // AircraftDetailPanel; only one of the two is open at a time.
-export function MetarDetailPanel({ station, now, onClose }: MetarDetailPanelProps) {
+export function MetarDetailPanel({ station, now, managementUiUrl, onClose }: MetarDetailPanelProps) {
   const category = flightCategoryStyle(station.flight_category);
   const airport = buildAirportBlock({ ...station, icao_code: station.icao_code ?? station.station_id })!;
   return (
@@ -27,6 +28,7 @@ export function MetarDetailPanel({ station, now, onClose }: MetarDetailPanelProp
             airport={airport}
             pillStyle={{ backgroundColor: category.color, color: category.textColor }}
             pillTitle={category.label}
+            lookupManagementUiUrl={managementUiUrl}
           />
         </div>
         <button
