@@ -815,9 +815,14 @@ class TestDerivationSupersetProperty:
     ]
 
     def _matching_icao_hexes(self, partition_predicate: str, where_clause: str) -> set[str]:
+        from sqlglot import exp, parse_one
         from sqlglot.executor import execute
         query = f"SELECT icao_hex FROM skyfollower.archive_flights WHERE ({partition_predicate}) AND ({where_clause})"
-        table = execute(query, dialect="trino", tables={"skyfollower": {"archive_flights": self._TABLE_ROWS}})
+        tree = parse_one(query, read="trino")
+        # sqlglot's executor cannot run parameterized types such as TIMESTAMP(0).
+        for data_type in tree.find_all(exp.DataType):
+            data_type.set("expressions", [])
+        table = execute(tree, dialect="trino", tables={"skyfollower": {"archive_flights": self._TABLE_ROWS}})
         return {row[0] for row in table.rows}
 
     @pytest.mark.parametrize("where_clause", [
