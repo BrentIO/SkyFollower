@@ -23,6 +23,11 @@ uvicorn over HTTPS on the container's `443`.
 `MANAGEMENT_UI_HTTPS_PORT` (default `18443`, set in `.env` by
 `scripts/install.sh`) — see [TLS](#tls) below.
 
+At startup the backend waits for Redis to accept commands, including while
+Redis is still loading its dataset, and `/api/*` returns `HTTP 502` until it
+does. If uvicorn exits, the container stops so Docker's restart policy can
+restart it.
+
 Both base images (`node:26-slim` for the frontend stage, a `python` slim image
 for the final stage) are pinned to an explicit `@sha256:<digest>` so
 Dependabot surfaces a rebuild PR when either tag is re-pushed upstream.

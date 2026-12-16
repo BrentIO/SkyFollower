@@ -19,6 +19,16 @@ note over Backend
     the owning data-runner's own lazy-creation on its first run
 end note
 
+loop until Redis accepts commands
+    Backend -> Redis++ : **Ask whether Redis is ready**\n""EXISTS config:rules""
+    alt still loading or unreachable
+        Redis --> Backend-- : ""BusyLoadingError"" / ""ConnectionError""
+        Backend -> Backend : **Wait, then try again**\n""time.sleep(2)""
+    else ready
+        Redis --> Backend-- : 0 or 1
+    end
+end
+
 loop for each of the 3 indices
     Backend -> Redis++ : **Check whether the index already exists**\n""r.ft(index).info()""
     alt index exists
