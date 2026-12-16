@@ -1,6 +1,6 @@
 fastapi==0.166.0
 uvicorn==0.56.0
-boto3==1.44.22
+boto3==1.44.23
 cryptography==51.0.1
 shapely==2.2.0
 redis==8.2.0
