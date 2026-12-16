@@ -62,10 +62,6 @@ updates:
       day: "tuesday"
       time: "23:40"
       timezone: "Etc/UTC"
-    ignore:
-      # sqlglot 30.22.0 and later break the archive-search derivation property test (its executor cannot run the Trino timestamp precision the parser now emits).
-      - dependency-name: "sqlglot"
-        versions: [">= 30.22.0"]
   - package-ecosystem: "pip"
     directory: "/map"
     schedule:
