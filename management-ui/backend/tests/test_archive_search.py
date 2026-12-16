@@ -43,6 +43,9 @@ class FakeRedis:
         self.store: dict[str, str] = {}
         self.sets: dict[str, set[str]] = {}
 
+    def exists(self, key):
+        return int(key in self.store)
+
     def get(self, key):
         return self.store.get(key)
 

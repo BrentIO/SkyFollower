@@ -747,6 +747,19 @@ def _ensure_search_index(r: redis_lib.Redis, index: str, prefix: str, tag_fields
         logger.info("Created search index %r.", index)
 
 
+def _wait_for_redis(r: redis_lib.Redis, retry_seconds: float = 2.0) -> None:
+    """Block until Redis accepts data commands; it rejects them while still loading its dataset."""
+    while True:
+        try:
+            r.exists(config_rules_key())
+            return
+        except redis_lib.exceptions.AuthenticationError:
+            raise
+        except (redis_lib.exceptions.ConnectionError, redis_lib.exceptions.TimeoutError) as exc:
+            logger.warning("Waiting for Redis: %s", exc)
+            time.sleep(retry_seconds)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _redis, _engine, _merge_aircraft_sha, _route_airports_sha
@@ -757,6 +770,7 @@ async def lifespan(app: FastAPI):
 
     redis_config = config.get("redis", {})
     _redis = build_redis_client(redis_config)
+    _wait_for_redis(_redis)
     for index, prefix, tag_fields in _SEARCH_INDEX_SCHEMAS:
         _ensure_search_index(_redis, index, prefix, tag_fields)
     _engine = RulesEngine(_redis)

@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
+import redis as redis_lib
 from fastapi.testclient import TestClient
 
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -121,6 +122,9 @@ class FakeRedis:
         self.indices: set[str] = set()
         self.create_index_calls: list[str] = []
         self.search_errors: dict[str, Exception] = {}
+
+    def exists(self, key):
+        return int(key in self.store)
 
     def get(self, key):
         if self.get_error:
@@ -1690,3 +1694,31 @@ class TestMqttPresence:
         assert retained["SkyFollower/management-ui/statistic/version"] == "2026.09.09"
         assert "SkyFollower/management-ui/statistic/started_at" in retained
         assert "homeassistant/sensor/SkyFollower_management-ui_started_at/config" in retained
+
+
+class TestWaitForRedis:
+    class _Redis:
+        def __init__(self, *errors):
+            self.errors = list(errors)
+            self.calls = 0
+
+        def exists(self, key):
+            self.calls += 1
+            if self.errors:
+                raise self.errors.pop(0)
+            return 0
+
+    def test_retries_while_redis_is_loading_or_unreachable(self):
+        r = self._Redis(
+            redis_lib.exceptions.BusyLoadingError("loading"),
+            redis_lib.exceptions.ConnectionError("refused"),
+            redis_lib.exceptions.TimeoutError("timeout"),
+        )
+        ui_main._wait_for_redis(r, retry_seconds=0)
+        assert r.calls == 4
+
+    def test_authentication_failure_is_not_retried(self):
+        r = self._Redis(redis_lib.exceptions.AuthenticationError("bad password"))
+        with pytest.raises(redis_lib.exceptions.AuthenticationError):
+            ui_main._wait_for_redis(r, retry_seconds=0)
+        assert r.calls == 1
