@@ -3,4 +3,4 @@ pika==1.5.1
 paho-mqtt==2.2.0
 pydantic==2.14.4
 uuid7==0.1.0
-redis==8.2.0
+redis==8.2.1
