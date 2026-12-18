@@ -1,8 +1,8 @@
 # Message Processor
 
 The message processor consumes raw ADS-B and UAT messages from its own RabbitMQ
-queue, maintains per-aircraft flight state in a file-backed (WAL-mode) SQLite
-database so it survives a process restart, enriches each flight with
+queue, maintains per-aircraft flight state in an in-memory SQLite database that is
+snapshotted to disk so it survives a process restart, enriches each flight with
 registration and operator data from Redis, evaluates
 the configured rules engine, publishes MQTT notifications when rules match, and
 routes completed flights to the `skyfollower-archive` queue (or a local SQLite fallback when
@@ -47,7 +47,7 @@ backoffs -- are not environment variables. They are fixed constants in
 `flight_ttl_seconds` remains adjustable via the `config:flight_ttl_seconds`
 Redis key (see [Redis Key Dependencies](#redis-key-dependencies)).
 
-`active_flights.db` (the durable active flight store) and
+`active_flights.db` (the active flight store's snapshot) and
 `completed_flights.db` (the RabbitMQ offline fallback) are always written
 to `/app/data`, a fixed, non-configurable bind mount -- see
 `docker-compose.message-processor.yaml`.
@@ -658,26 +658,32 @@ content reasons) still dead-letters at the threshold exactly as above.
 
 ### Active flight store durability & crash recovery
 
-`active_flights.db` (SQLite, WAL mode, `data_dir`) holds every currently
-tracked flight. Updates are committed to disk every 15 seconds
-(`_DB_COMMIT_INTERVAL_SECONDS`), not after every message: committing per
-message rewrote the same pages hundreds of times a second and caused
-multi-terabyte write volumes and disk stalls. Completing a flight (eviction or
-a TTL gap) still commits immediately.
+The active flight store lives in memory (SQLite `:memory:`), so per-message
+updates never touch the disk. A snapshot of it is written to
+`active_flights.db` in `data_dir` every 5 minutes (`_DB_SNAPSHOT_INTERVAL_SECONDS`,
+fixed, not configurable) and once more at shutdown. Each snapshot is written
+to a temporary file and renamed into place, so an interrupted write never
+damages the previous snapshot. Writing per message instead rewrote the same
+pages hundreds of times a second and caused multi-terabyte write volumes and
+disk stalls.
 
-- **Graceful stop** (`SIGTERM`/`SIGINT`, `docker stop`): the final batch is
-  committed and the WAL checkpointed before exit, so nothing is lost.
+- **Graceful stop** (`SIGTERM`/`SIGINT`, `docker stop`): a final snapshot is
+  written before exit, so nothing is lost.
 - **Ungraceful stop** (OOM-kill, `docker kill`, power loss, host crash): up
-  to the last 15 seconds of updates are lost. Those messages were already
-  acknowledged to RabbitMQ, so they are not redelivered.
+  to the last 5 minutes of updates are lost. Those messages were already
+  acknowledged to RabbitMQ, so they are not redelivered. A flight that was
+  archived after the last snapshot reappears as active on restart and is
+  archived again under the same `flight_id`, overwriting the first copy.
+- **Missing or unreadable snapshot**: the processor starts with an empty
+  store and logs a warning.
 
 Either way, nothing is force-archived on shutdown; the next startup recovers
-whatever was committed. That assumes the store itself survives — see
+the last snapshot. That assumes the snapshot itself survives — see
 "Decommissioning a Message Processor" below for the one case where it
 deliberately won't (permanently destroying the container and its volume
 together).
 
-On startup, the message processor reopens `active_flights.db` and recovers whatever
+On startup, the message processor loads `active_flights.db` into memory and recovers whatever
 flights were still tracked. Recovery is driven by message timestamps, not by
 how long the container was down: `message_clock` (`_message_clock` in
 `main.py`) is floored at the most recent `last_message` among recovered

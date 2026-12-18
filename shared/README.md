@@ -147,8 +147,8 @@ time via a relative path reference in their `requirements.txt`.
   enough to sit on a hot path during an outage. A plain process crash
   (SIGKILL, OOM, `docker stop`) still loses nothing — the WAL replays
   intact on reopen; only a host power loss or kernel panic can drop the
-  last few committed rows, the same trade the message processor's WAL
-  active store already makes.
+  last few committed rows, the same kind of trade the message processor's
+  periodic active-store snapshot makes.
 
   A third category sits between "recoverable outage" and "poison": a
   dependency deliberately absent in this deployment (e.g. a message

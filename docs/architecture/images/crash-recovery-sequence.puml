@@ -14,7 +14,8 @@ end box
 
 box "Message Processor" $OnPrem
     participant "Processor" as Proc
-    database "active_flights.db" as ActiveDB
+    database "Active store\n(in memory)" as ActiveDB
+    database "active_flights.db\n(snapshot)" as Snapshot
     database "completed_flights.db" as FallbackDB
 end box
 
@@ -26,7 +27,7 @@ end box
 
 Receiver -> AdsbQ++ : **Publish**\n""{raw, icao_hex, received_at, source}""
 AdsbQ -> Proc++ : **Consume**
-Proc -> ActiveDB : **Save flight** (commit)\nflight_id assigned on first message
+Proc -> ActiveDB : **Save flight**\nflight_id assigned on first message
 Proc -> Proc : message_clock = max(message_clock, received_at)
 
 opt Rule matched
@@ -37,12 +38,23 @@ opt Rule matched
     end
 end
 
-== Message Processor goes down (crash or deliberate stop — handled identically) ==
+== Snapshots (every 5 minutes) ==
 
-note over Proc
-    SIGKILL / OOM-kill / ""docker kill"" / SIGTERM
-    No special shutdown path
-end note
+loop every 5 minutes
+    Proc -> ActiveDB : **Read** whole store
+    Proc -> Snapshot : **Write** ""active_flights.db.tmp"", then rename\nover ""active_flights.db""
+end
+
+== Message Processor goes down ==
+
+alt Graceful stop (SIGTERM / SIGINT)
+    Proc -> Snapshot : **Write** final snapshot
+else Ungraceful stop (SIGKILL / OOM-kill / power loss)
+    note over Proc, Snapshot
+        No final snapshot — updates since the
+        last 5-minute snapshot are lost
+    end note
+end
 
 Receiver -> AdsbQ : **Publish** (still up)
 note over AdsbQ
@@ -52,8 +64,8 @@ end note
 
 == Message Processor restarts ==
 
-Proc -> ActiveDB++ : **Reopen** ""active_flights.db""
-ActiveDB --> Proc-- : recovered flight rows
+Proc -> Snapshot++ : **Load** ""active_flights.db"" into memory
+Snapshot --> Proc-- : recovered flight rows\n(empty store if missing or unreadable)
 Proc -> Proc : message_clock = MAX(last_message) over recovered rows\n(or now() if store was empty)
 note right of Proc
     Recovered flights are **not** archived
@@ -69,10 +81,10 @@ loop for each backlog message
 
     alt existing flight AND (received_at - last_message) > flight_ttl_seconds
         Proc -> ArchiveQ : **Publish** prior flight (reuses stored flight_id)
-        Proc -> ActiveDB : **Delete** old row (commit)
-        Proc -> ActiveDB : **Insert** new flight, new flight_id (commit)
+        Proc -> ActiveDB : **Delete** old row
+        Proc -> ActiveDB : **Insert** new flight, new flight_id
     else continues existing flight
-        Proc -> ActiveDB : **Append** position/velocity (commit)
+        Proc -> ActiveDB : **Append** position/velocity
     end
 
     opt Rule matched
@@ -100,6 +112,6 @@ note right of ArchiveQ
     Falls back to ""completed_flights.db""
     locally if RabbitMQ is unavailable
 end note
-Proc -> ActiveDB : **Delete** (commit)
+Proc -> ActiveDB : **Delete**
 
 @enduml
