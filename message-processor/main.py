@@ -113,7 +113,7 @@ _HEALTHCHECK_HEARTBEAT_PATH = "/app/health/heartbeat"
 # messages would need reprocessing if the connection drops mid-batch.
 _RMQ_PREFETCH_COUNT = 100
 
-_DB_COMMIT_INTERVAL_SECONDS = 15
+_DB_SNAPSHOT_INTERVAL_SECONDS = 300
 
 # Receiver-decode-only -- registry/Mictronics enrichment must never seed
 # this. Collapses both decode paths' 7 raw categories to light/medium/heavy;
@@ -843,19 +843,13 @@ class MessageProcessor:
         # runs the one-time decommission sequence (_decommission()).
         self._force_evict = threading.Event()
 
-        # File-backed (WAL) so an existing active_flights.db survives a
-        # crash or restart identically, recovering whatever flights were
-        # active when the previous process ended.
         os.makedirs(DATA_DIR, exist_ok=True)
-        self._db = sqlite3.connect(
-            os.path.join(DATA_DIR, "active_flights.db"), check_same_thread=False
-        )
-        self._db.row_factory = sqlite3.Row
-        self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.execute("PRAGMA synchronous=NORMAL")
+        self._snapshot_path = os.path.join(DATA_DIR, "active_flights.db")
+        self._db = self._open_memory_db()
+        self._restore_snapshot()
         self._db.executescript(_SCHEMA)
         _migrate_schema(self._db)
-        self._last_db_commit = time.monotonic()
+        self._last_db_snapshot = time.monotonic()
 
         # Drives eviction instead of wall-clock time, so a backlog replayed
         # after a restart isn't archived just because real time passed.
@@ -1123,7 +1117,6 @@ class MessageProcessor:
         elapsed_ms = (time.monotonic() - t_start) * 1000
         self._processing_time.record(elapsed_ms)
         self._processing_time.record_hwm(elapsed_ms)
-        self._commit_if_due()
 
         # Receipt-through-processed, including RabbitMQ wait time -- must
         # use wall-clock time.time(), not time.monotonic(), since
@@ -1662,18 +1655,55 @@ class MessageProcessor:
                 self._decommission()
                 return
             self._evict_stale()
-            self._commit_if_due()
+            self._snapshot_if_due()
 
-    def _commit_if_due(self) -> None:
-        with self._db_lock:
-            if time.monotonic() - self._last_db_commit >= _DB_COMMIT_INTERVAL_SECONDS:
+    @staticmethod
+    def _open_memory_db() -> sqlite3.Connection:
+        db = sqlite3.connect(":memory:", check_same_thread=False)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def _restore_snapshot(self) -> None:
+        if not os.path.exists(self._snapshot_path):
+            return
+        try:
+            src = sqlite3.connect(self._snapshot_path)
+            try:
+                src.backup(self._db)
+            finally:
+                src.close()
+        except sqlite3.Error as exc:
+            logger.warning("Starting empty, active-flight snapshot unreadable: %s", exc)
+            self._db.close()
+            self._db = self._open_memory_db()
+        for suffix in ("-wal", "-shm"):
+            try:
+                os.remove(self._snapshot_path + suffix)
+            except FileNotFoundError:
+                pass
+
+    def _write_snapshot(self) -> None:
+        tmp_path = self._snapshot_path + ".tmp"
+        try:
+            with self._db_lock:
                 self._db.commit()
-                self._last_db_commit = time.monotonic()
+                dst = sqlite3.connect(tmp_path)
+                try:
+                    self._db.backup(dst)
+                finally:
+                    dst.close()
+            os.replace(tmp_path, self._snapshot_path)
+        except (sqlite3.Error, OSError) as exc:
+            logger.warning("Active-flight snapshot failed: %s", exc)
+
+    def _snapshot_if_due(self) -> None:
+        if time.monotonic() - self._last_db_snapshot >= _DB_SNAPSHOT_INTERVAL_SECONDS:
+            self._last_db_snapshot = time.monotonic()
+            self._write_snapshot()
 
     def close_store(self) -> None:
+        self._write_snapshot()
         with self._db_lock:
-            self._db.commit()
-            self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             self._db.close()
 
     def _evict_stale(self) -> None:
@@ -2129,9 +2159,7 @@ class MessageProcessor:
 
         pid = self._id
 
-        # No self._db_lock: WAL mode gives this standalone read snapshot
-        # isolation without blocking (or being blocked by) per-message
-        # writes under that lock.
+        # No self._db_lock: must not queue behind per-message writes.
         cur = self._db.cursor()
         cur.execute("SELECT COUNT(*) FROM flights")
         active = cur.fetchone()[0]

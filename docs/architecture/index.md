@@ -97,9 +97,10 @@ aircraft the next time they are seen.
 
 ## Crash Recovery & Backlog Replay
 
-The message processor's active flight store is file-backed and survives a
-process restart — deliberate or a crash — without losing in-progress
-flights. See
+The message processor's active flight store is held in memory and
+snapshotted to disk every 5 minutes and at shutdown. It survives a process
+restart — deliberate or a crash — and loses at most the last 5 minutes of
+in-progress flight updates on an ungraceful stop. See
 [Fault Tolerance](https://github.com/BrentIO/SkyFollower/blob/main/message-processor/README.md#fault-tolerance)
 in the message processor's README for the full behavior, including how
 recovery avoids archiving flights just because wall-clock time passed while

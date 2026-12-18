@@ -61,7 +61,7 @@ from message_processor.main import (  # noqa: E402  (after sys.path/package setu
     _MapUdpPublisher,
     _RateTracker,
     _TimeTracker,
-    _DB_COMMIT_INTERVAL_SECONDS,
+    _DB_SNAPSHOT_INTERVAL_SECONDS,
     _SCHEMA,
     _flight_metadata_snapshot,
     _migrate_schema,
@@ -129,10 +129,10 @@ def _make_processor(
     message_processor_id: str = "0",
     data_dir: str | None = None,
 ) -> tuple[MessageProcessor, MagicMock]:
-    """Construct a real MessageProcessor (file-backed active store) with Redis/rules/
-    processor-ID-claim mocked out, matching TestProcessorEnrichment's pattern
-    but keeping the real on-disk DB instead of swapping in an in-memory one —
-    needed for the crash-recovery/message-clock tests below."""
+    """Construct a real MessageProcessor with Redis/rules/processor-ID-claim
+    mocked out, matching TestProcessorEnrichment's pattern but keeping the
+    real snapshot-backed active store -- needed for the crash-recovery and
+    message-clock tests below."""
     cfg = cfg or _minimal_config()
     with patch("message_processor.main.DATA_DIR", data_dir or tempfile.mkdtemp()), \
          patch("message_processor.main.redis_lib.Redis") as MockRedis, \
@@ -3648,9 +3648,10 @@ class TestTelemetryActiveFlightsNoLock:
 # ---------------------------------------------------------------------------
 
 class TestCrashRecovery:
-    """Active store is file-backed; a process restart (crash or deliberate
-    stop, handled identically) must recover it without eagerly archiving
-    based on wall-clock time elapsed while the process was down."""
+    """The active store is restored from its snapshot; a process restart
+    (crash or deliberate stop, handled identically) must recover it without
+    eagerly archiving based on wall-clock time elapsed while the process
+    was down."""
 
     def _write_active_flights_db(self, data_dir, icao_hex, last_message, flight_id="pre-crash-id"):
         path = os.path.join(data_dir, "active_flights.db")
@@ -4585,7 +4586,7 @@ class TestShutdownUnchangedForOrdinaryTermination:
         mock_connection.add_callback_threadsafe.assert_called_once_with(mock_channel.stop_consuming)
 
 
-class TestBatchedCommits:
+class TestActiveFlightSnapshots:
     def _save_flight(self, p, icao_hex: str = "A8AE7F") -> None:
         f = Flight(p._db)
         f.icao_hex = icao_hex
@@ -4596,32 +4597,32 @@ class TestBatchedCommits:
         f.receiver_sources = ["1090"]
         f.save()
 
-    def _persisted_count(self, data_dir: str) -> int:
+    def _snapshot_count(self, data_dir: str) -> int:
         db = sqlite3.connect(os.path.join(data_dir, "active_flights.db"))
         try:
             return db.execute("SELECT COUNT(*) FROM flights").fetchone()[0]
         finally:
             db.close()
 
-    def test_save_does_not_commit(self):
+    def _active_hexes(self, p) -> list[str]:
+        return [r[0] for r in p._db.execute("SELECT icao_hex FROM flights ORDER BY icao_hex")]
+
+    def test_snapshot_waits_for_interval(self):
         data_dir = tempfile.mkdtemp()
         p, _ = _make_processor(data_dir=data_dir)
         self._save_flight(p)
-        assert self._persisted_count(data_dir) == 0
 
-    def test_commit_waits_for_interval(self):
-        data_dir = tempfile.mkdtemp()
-        p, _ = _make_processor(data_dir=data_dir)
-        self._save_flight(p)
+        p._snapshot_if_due()
+        assert not os.path.exists(os.path.join(data_dir, "active_flights.db"))
 
-        p._commit_if_due()
-        assert self._persisted_count(data_dir) == 0
+        p._last_db_snapshot -= _DB_SNAPSHOT_INTERVAL_SECONDS
+        p._snapshot_if_due()
+        assert self._snapshot_count(data_dir) == 1
 
-        p._last_db_commit -= _DB_COMMIT_INTERVAL_SECONDS
-        p._commit_if_due()
-        assert self._persisted_count(data_dir) == 1
+    def test_snapshot_interval_is_five_minutes(self):
+        assert _DB_SNAPSHOT_INTERVAL_SECONDS == 300
 
-    def test_close_store_persists_uncommitted_updates(self):
+    def test_close_store_snapshots_updates_made_since_last_interval(self):
         data_dir = tempfile.mkdtemp()
         p, _ = _make_processor(data_dir=data_dir)
         self._save_flight(p)
@@ -4629,24 +4630,73 @@ class TestBatchedCommits:
         p.shutdown()
         p.close_store()
 
-        assert self._persisted_count(data_dir) == 1
-        wal = os.path.join(data_dir, "active_flights.db-wal")
-        assert not os.path.exists(wal) or os.path.getsize(wal) == 0
+        assert self._snapshot_count(data_dir) == 1
+        leftovers = [n for n in os.listdir(data_dir) if n.startswith("active_flights.db") and n != "active_flights.db"]
+        assert leftovers == []
 
-    def test_hard_kill_loses_only_uncommitted_updates(self):
+    def test_restart_restores_graceful_snapshot(self):
         data_dir = tempfile.mkdtemp()
         p, _ = _make_processor(data_dir=data_dir)
         self._save_flight(p)
-        p._last_db_commit -= _DB_COMMIT_INTERVAL_SECONDS
-        p._commit_if_due()
+        self._save_flight(p, "4CA123")
+        p.close_store()
+
+        recovered, _ = _make_processor(data_dir=data_dir)
+        assert self._active_hexes(recovered) == ["4CA123", "A8AE7F"]
+
+    def test_hard_kill_loses_only_updates_since_last_snapshot(self):
+        data_dir = tempfile.mkdtemp()
+        p, _ = _make_processor(data_dir=data_dir)
+        self._save_flight(p)
+        p._last_db_snapshot -= _DB_SNAPSHOT_INTERVAL_SECONDS
+        p._snapshot_if_due()
 
         self._save_flight(p, "4CA123")
         p._db.close()
 
         recovered, _ = _make_processor(data_dir=data_dir)
-        cur = recovered._db.cursor()
-        cur.execute("SELECT icao_hex FROM flights")
-        assert [row[0] for row in cur.fetchall()] == ["A8AE7F"]
+        assert self._active_hexes(recovered) == ["A8AE7F"]
+
+    def test_corrupt_snapshot_starts_empty(self):
+        data_dir = tempfile.mkdtemp()
+        with open(os.path.join(data_dir, "active_flights.db"), "wb") as fh:
+            fh.write(b"not a sqlite database" * 100)
+
+        p, _ = _make_processor(data_dir=data_dir)
+
+        assert self._active_hexes(p) == []
+        self._save_flight(p)
+        p.close_store()
+        assert self._snapshot_count(data_dir) == 1
+
+    def test_failed_snapshot_keeps_previous_snapshot_and_does_not_raise(self):
+        data_dir = tempfile.mkdtemp()
+        p, _ = _make_processor(data_dir=data_dir)
+        self._save_flight(p)
+        p._write_snapshot()
+
+        self._save_flight(p, "4CA123")
+        with patch("message_processor.main.os.replace", side_effect=OSError("disk full")):
+            p._write_snapshot()
+
+        assert self._snapshot_count(data_dir) == 1
+
+    def test_restore_discards_stale_wal_files(self):
+        data_dir = tempfile.mkdtemp()
+        path = os.path.join(data_dir, "active_flights.db")
+        db = sqlite3.connect(path)
+        db.execute("PRAGMA journal_mode=WAL")
+        db.executescript(_SCHEMA)
+        db.commit()
+        db.close()
+        for suffix in ("-wal", "-shm"):
+            with open(path + suffix, "wb") as fh:
+                fh.write(b"stale")
+
+        _make_processor(data_dir=data_dir)
+
+        assert not os.path.exists(path + "-wal")
+        assert not os.path.exists(path + "-shm")
 
     def test_main_closes_store_when_start_exits(self):
         cfg = _minimal_config()
