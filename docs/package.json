@@ -12,7 +12,7 @@
     "docs:preview": "vitepress preview"
   },
   "devDependencies": {
-    "@asyncapi/web-component": "^3.1.8",
+    "@asyncapi/web-component": "^3.3.3",
     "vitepress": "^1.6.4"
   },
   "scarfSettings": {
