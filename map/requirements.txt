@@ -1,5 +1,5 @@
 fastapi==0.168.0
-uvicorn==0.56.0
+uvicorn==0.58.0
 websockets==17.4
 redis==8.2.1
 paho-mqtt==2.2.0
