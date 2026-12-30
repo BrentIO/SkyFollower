@@ -1,9 +1,9 @@
-fastapi==0.168.0
-uvicorn==0.56.0
-boto3==1.44.23
+fastapi==0.169.0
+uvicorn==0.58.0
+boto3==1.45.8
 cryptography==51.0.1
 shapely==2.2.0
 redis==8.2.1
 paho-mqtt==2.2.0
-sqlglot==30.40.0
+sqlglot==30.41.0
 uuid7==0.1.0

@@ -14,22 +14,22 @@
   "dependencies": {
     "@mdi/js": "^7.4.47",
     "lucide-react": "^1.94.0",
-    "maplibre-gl": "^6.22.0",
+    "maplibre-gl": "^6.23.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7",
+    "react-router-dom": "^7.18.8",
     "terra-draw": "^1.40.0",
     "terra-draw-maplibre-gl-adapter": "^1.5.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }

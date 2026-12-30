@@ -213,4 +213,5 @@ jobs:
           # Scoped per image so one component's cache can't evict another's
           # in the shared GHA cache namespace.
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          # A cache saved under one tag is unreadable from any other tag.
+          cache-to: ${{ github.ref_type != 'tag' && format('type=gha,mode=max,scope={0}', matrix.name) || '' }}
