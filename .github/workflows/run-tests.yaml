@@ -397,11 +397,18 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
+        id: setup-python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ steps.python-version.outputs.version }}
-          cache: "pip"
-          cache-dependency-path: "${{ matrix.dir }}/requirements.txt"
+
+      # Only main saves, so PRs don't each store their own copy.
+      - name: Restore pip cache
+        id: pip-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles(format('{0}/requirements.txt', matrix.dir), '.github/requirements-test.txt') }}
 
       - name: Install dependencies
         run: |
@@ -410,6 +417,13 @@ jobs:
           # Test-only tools, installed identically for every component.
           python -m pip install -r .github/requirements-test.txt
           python -m pip install -r "${{ matrix.dir }}/requirements.txt"
+
+      - name: Save pip cache
+        if: github.ref == 'refs/heads/main' && steps.pip-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ steps.pip-cache.outputs.cache-primary-key }}
 
       - name: Run tests
         # --dist=loadgroup (not the plain -n auto default of --dist=load) is
